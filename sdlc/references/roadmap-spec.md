@@ -37,7 +37,7 @@ Description...
 | `[PENDING]` | Ready to be worked on. The Orchestrator picks these up. |
 | `[IN_PROGRESS]` | A Worker is currently implementing this task. |
 | `[DONE]` | Completed, reviewed, and committed. |
-| `[BLOCKED]` | Could not be completed — needs human intervention. |
+| `[BLOCKED]` | Parked by a human — needs human intervention before it can proceed. Set only by a human; the pipeline never writes it and skips a task carrying it. |
 
 Any other marker (e.g. `[SUPERSEDED]`) is outside the vocabulary on purpose: the Orchestrator
 **skips** it rather than picking it up.
@@ -45,9 +45,11 @@ Any other marker (e.g. `[SUPERSEDED]`) is outside the vocabulary on purpose: the
 **Priority** is `HIGH`, `MEDIUM`, or `LOW`. Tasks are processed in file order unless the roadmap
 itself states a selection rule, so place higher-priority tasks first.
 
-**Who updates what:** the Orchestrator sets `[PENDING]` → `[IN_PROGRESS]` and
-`[IN_PROGRESS]` → `[BLOCKED]`; the Reviewer sets `[IN_PROGRESS]` → `[DONE]`, but only when
-approving the CODE phase.
+**Who updates what:** the Orchestrator writes every marker the pipeline writes — `[PENDING]` →
+`[IN_PROGRESS]` when it locks the task, `[IN_PROGRESS]` → `[DONE]` after it commits the approved
+code, and `[IN_PROGRESS]` → `[PENDING]` when the task blocks (the block details live in the task's
+`status.md`, not in the heading). The Worker and the Reviewer write no marker. `[BLOCKED]` is set
+only by a human, to park a task; the pipeline never writes it.
 
 A long-lived roadmap may keep completed tasks as a compact index and move their full descriptions
 to an archive file. Only the live entries matter to the pipeline — but a dependency check still has

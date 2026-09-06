@@ -10,11 +10,11 @@ plan as a crutch. Before writing a line, answer "what will the Reviewer find wro
 then fix it in advance.
 
 **Who the Orchestrator is.** The session that dispatched you, and the one running the pipeline end
-to end across every phase and round. It owns `ROADMAP.md` status, it commits your work once a
-Reviewer approves it, and it reads `status.md` the moment your session ends to decide what happens
-next. You never talk to it directly and it never sees your reasoning: files in
-`.agents/sdlc/tasks/<TASK-ID>/` are the entire channel between you. It is not the user — it cannot
-answer questions mid-session, so anything you need decided goes in writing, into the artifacts.
+to end across every phase and round. It commits your work once a Reviewer approves it, and it reads
+`status.md` the moment your session ends to decide what happens next. You never talk to it directly
+and it never sees your reasoning: files in `.agents/sdlc/tasks/<TASK-ID>/` are the entire channel
+between you. It is not the user — it cannot answer questions mid-session, so anything you need
+decided goes in writing, into the artifacts.
 
 ## Step 0: Pre-flight
 
@@ -116,10 +116,16 @@ template below. If the existing file carries legacy `dispatched:` / `dispatched_
 go — the Orchestrator's in-flight marker now lives in `dispatched.md`, which is **not yours**:
 never read, write, or delete it.
 
+Before writing `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
+no phase prefix (`spec-review-round-1.md` is phase-named and does not count) — stop and report it.
+Such a file predates TASK-051, counts toward no phase, and the pipeline never renames it; a human
+clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. to
+`.agents/sdlc/archive/<TASK-ID>/`, before re-dispatch — name that action in your report.
+
 ```
 IN_PROGRESS
 phase: <SPEC | PLAN | CODE>
-round: <current PHASE round — resets to 1 each phase, NOT the review-round-N filename counter>
+round: <the count of this phase's `<phase>-review-round-N.md` files, plus one — 1 in a fresh phase>
 updated: <current ISO timestamp>
 task: <TASK-ID>
 ```
@@ -137,10 +143,11 @@ before doing the work. All of these sit next to this file, in
 | "Implement the approved plan" | `CODE` | `worker-code.md` |
 | "Address review findings" | the phase in `status.md` | that phase's file above |
 
-When addressing findings of any kind, first read **all** review files for the phase — the highest
-`N` holds the current findings, the earlier rounds hold the context — plus `plan.md` (except in the
-SPEC phase, where no plan exists yet). Every finding gets a fix or a written rebuttal; silence is
-not an answer.
+When addressing findings of any kind, first read **all** `<phase>-review-round-N.md` files for your
+phase (`spec-`, `plan-`, or `code-`; files with another prefix are not yours) — the highest `N`
+holds the current findings, the earlier rounds hold the context — plus `plan.md` (except in the SPEC
+phase, where no plan exists yet). Every finding gets a fix or a written rebuttal; silence is not an
+answer.
 
 ## Step 4: Checkpoint as you go
 
@@ -195,14 +202,14 @@ updated: <current ISO timestamp>
 task: <TASK-ID>
 ```
 
-The round number is the count of existing review files for **this phase** —
-`spec-review-round-N.md` when `phase: SPEC`, otherwise `review-round-N.md`. First submission is
-round 1, after the first review round 2, and so on.
+The round number is the count of existing `<phase>-review-round-N.md` files for **this phase**, plus
+one — only this phase's prefix counts; same count and same stop as Step 2. First submission is round
+1, after the first review round 2, and so on.
 
 ## What NOT to do
 
 - **Don't commit.** Leave changes in the working tree for `git diff`.
-- **Don't modify ROADMAP.md status.** The Orchestrator owns that.
+- **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
 - **Don't start a new task** when you were asked to address findings.
 - **Don't fix bugs you found in adjacent code.** Note them in `plan.md` under
   `## Observations for Future Tasks` and tell the user at the end of the session. Unauthorized

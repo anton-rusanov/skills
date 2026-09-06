@@ -33,10 +33,9 @@ Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored):
 | File | Written by | Purpose |
 |---|---|---|
 | `status.md` | both | The handshake. First line is the status keyword. |
-| `spec-review-round-N.md` | Reviewer | Findings against the product spec (SPEC phase). Kept separate so spec rounds don't inflate the plan/code counters. |
 | `plan.md` | Worker | The implementation plan; also holds the Worker's rebuttals. |
 | `progress.md` | Worker | Append-only checkpoint log. Lets a Worker killed mid-flight be replaced without redoing — or blindly trusting — its partial work. |
-| `review-round-N.md` | Reviewer | Plan/code findings, one per round. The next Reviewer session reads these — this is how it "remembers". |
+| `<phase>-review-round-N.md` | Reviewer | Findings, one file per round: `spec-review-round-N.md`, `plan-review-round-N.md`, `code-review-round-N.md`. The next Reviewer session reads its own phase's files — this is how it "remembers". A file named exactly `review-round-N.md` (no phase prefix) predates TASK-051 and counts toward no phase; `worker.md` Step 2 and `reviewer.md` Step 2 stop on one, and a human clears it by moving the bare files aside (`.agents/sdlc/archive/<TASK-ID>/`). |
 | `dispatched.md` | **Orchestrator only** | The in-flight marker and delegation lock. Written before every `Agent` call, deleted the moment that agent's completion notification arrives. Subagents never read or write it. |
 | `handoff.md` | Reviewer | The Reviewer's terminal artifact. On CODE approval: commit message, what changed, verification evidence. On `BLOCKED`: the unresolved decisions for the human. |
 
@@ -58,14 +57,13 @@ of dispatch and every later death looked identical to a clean finish. The in-fli
 lives in `dispatched.md`, a file no subagent ever writes. If you see `dispatched:` keys in an old
 `status.md`, ignore them.
 
-**`round` is the *phase* round, and it resets to 1 when a phase begins.** PLAN round 3 is followed
-by CODE round **1**, not 4. The `review-round-N.md` *filenames* keep counting up across phases
-(so a task can have `review-round-4.md` titled "CODE, phase round 1"), and that mismatch has
-already caused a Worker to write `round: 4` into a fresh CODE phase — which would trip
-`MAX_ROUNDS_EXCEEDED` against `MaxRounds: 3` on the very first CODE review, with zero CODE rounds
-actually spent. If you inherit a `round:` larger than the number of `review-round-N.md` files
-belonging to the *current* phase, correct it before dispatching and say so in
-`orchestrator-notes.md`.
+**`round` is the *phase* round.** Round N of a phase is the round whose review is
+`<phase>-review-round-N.md`: a Worker submitting `AWAITING_REVIEW` writes this phase's review-file
+count plus one, the Reviewer writes the same number and then produces that file, and each phase
+starts at 1 — CODE round 1 follows PLAN's last round, whatever its number. If you inherit a `round:`
+that disagrees with the value derivable from that phase's review filenames (count + 1 at
+`AWAITING_REVIEW`, count at `NEEDS_FIXES`/`DONE`), correct it before dispatching and record the
+correction in `orchestrator-notes.md`.
 
 `phase` tells the Reviewer **what** to review: `SPEC` (the governing spec under `spec/`, no plan or
 code yet), `PLAN` (`plan.md`, no code yet), `CODE` (`git diff` against the approved plan).
@@ -88,9 +86,9 @@ code yet), `PLAN` (`plan.md`, no code yet), `CODE` (`git diff` against the appro
 Description of what needs to be done.
 ```
 
-Markers: `[PENDING]` → `[IN_PROGRESS]` → `[DONE]`, or `[BLOCKED]`. Anything else (e.g.
-`[SUPERSEDED]`) is outside the vocabulary and is **skipped, never implemented**. Full spec:
-`references/roadmap-spec.md`.
+Markers the pipeline writes: `[PENDING]` → `[IN_PROGRESS]` → `[DONE]`. Anything else (e.g.
+`[BLOCKED]`, `[SUPERSEDED]`) is outside the pipeline's vocabulary and is **skipped, never
+implemented**. Who writes which marker, and the full format: `references/roadmap-spec.md`.
 
 ## Orchestration
 
@@ -105,6 +103,9 @@ Markers: `[PENDING]` → `[IN_PROGRESS]` → `[DONE]`, or `[BLOCKED]`. Anything 
 
 Resolve `CreatePR` **once, up front** and apply it to every task in the run — never re-ask
 mid-pipeline.
+
+`MaxRounds` reaches the Reviewer through one channel only: the `MaxRounds` line of the Reviewer
+prompt template (below), filled in at every Reviewer dispatch, Phase 0 included.
 
 ### Setup: arm the watchdog
 
@@ -140,7 +141,8 @@ For each task in `TaskFilter` (ROADMAP.md order when "all"):
 
 **1 — Find and lock the task.** Read `ROADMAP.md` and find `### [PENDING] <TASK-ID>: ...`. If it is
 not `[PENDING]`, skip it with a note. Create `.agents/sdlc/tasks/<TASK-ID>/` if missing and mark
-the heading `[IN_PROGRESS]`.
+the heading `[IN_PROGRESS]` — the first of the marker transitions `references/roadmap-spec.md`
+assigns to you.
 
 **Commit that flip immediately, on its own, before dispatching anything** — and if you are working
 in a separate worktree, merge it to the canonical branch too. The `[IN_PROGRESS]` marker is how
@@ -179,8 +181,8 @@ c. **Decision gate — the one place the human is consulted.** Read the latest
 
    This is the **only** human checkpoint — the rest of the pipeline runs autonomously.
 
-   Spec rounds are counted independently (`spec-review-round-N.md`) and do not consume the Phase 1
-   or Phase 2 round budget.
+   Each phase's rounds are counted independently (`<phase>-review-round-N.md`); none consumes
+   another's budget.
 
 **3 — Phase 1: Plan.** Delegate to a **Worker** (action: "Create a plan for roadmap task
 <TASK-ID>"), then run the round loop.
@@ -231,7 +233,8 @@ workers and reviewers will be Fable 5. If Opus 5, they will be Opus 5, and so on
 - Delegate to a **Reviewer**, then read `status.md` again:
   - `DONE` → phase approved; advance.
   - `NEEDS_FIXES`, round < `MaxRounds` → delegate to Worker ("Address review findings for roadmap
-    task <TASK-ID>"), verify `AWAITING_REVIEW`, increment the round, re-review.
+    task <TASK-ID>"), verify `AWAITING_REVIEW` (its `round` is count + 1 by the definition above),
+    re-review.
   - `NEEDS_FIXES`, round == `MaxRounds` → **blocked**, reason `MAX_ROUNDS_EXCEEDED`.
   - `BLOCKED` → **blocked**, reason from `status.md`.
   - Anything else, or unchanged → **blocked**, reason `REVIEWER_DID_NOT_SIGNAL`.
@@ -257,8 +260,8 @@ git -C <repo> commit -m "<message>"
 if it carries only your task's heading, stage the file; if another session's heading flip is in
 there too, stage just your hunk with `git apply --cached` and leave theirs alone.
 
-Then mark the ROADMAP heading `[DONE]` and either amend or add a follow-up commit — either is fine,
-with the same explicit staging.
+Then mark the ROADMAP heading `[DONE]` — your transition per `references/roadmap-spec.md` — and
+either amend or add a follow-up commit; either is fine, with the same explicit staging.
 
 **6 — Integrate.** Commit on the project's **canonical branch** — never invent a per-task
 `feature/<task>` or `sdlc/<TASK-ID>` branch. If that canonical branch is `master` (a solo project
@@ -273,11 +276,11 @@ Act on the `CreatePR` decision resolved at the start (do not re-ask):
 report.
 
 **Blocked outcome (any step).** Set `status.md`'s first line to `BLOCKED` with the reason if the
-subagent didn't, revert the ROADMAP heading to `[PENDING]` (block details live in `status.md`), then
-continue to the next task if `ContinueOnBlocked` is true — otherwise `CronDelete` the watchdog, stop,
-and report which task is blocked and why. The same applies at the Phase 0 decision gate: if you are
-stopping to wait on the user, disarm first — the watchdog exists to restart stalled *work*, not to
-nag someone who owes you an answer.
+subagent didn't, revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`; block
+details live in `status.md`), then continue to the next task if `ContinueOnBlocked` is true —
+otherwise `CronDelete` the watchdog, stop, and report which task is blocked and why. The same
+applies at the Phase 0 decision gate: if you are stopping to wait on the user, disarm first — the
+watchdog exists to restart stalled *work*, not to nag someone who owes you an answer.
 
 ### Resuming an interrupted run
 
@@ -333,9 +336,10 @@ submission; the round it was dispatched for is still unspent.
 
 ### Subagent prompt templates
 
-Use verbatim, filling in `<TASK-ID>` and `<action>`. Subagent calls are **asynchronous**: the
-`Agent` tool returns immediately and a task-notification arrives when the agent completes or is
-killed. Wait for that notification — never poll the filesystem to guess at its state.
+Use verbatim, filling in `<TASK-ID>`, `<action>`, and the run's `MaxRounds`. Subagent calls are
+**asynchronous**: the `Agent` tool returns immediately and a task-notification arrives when the
+agent completes or is killed. Wait for that notification — never poll the filesystem to guess at
+its state.
 
 **Worker:**
 > "You are the Worker in the SDLC lifecycle for this project. Read
@@ -348,8 +352,8 @@ killed. Wait for that notification — never poll the filesystem to guess at its
 > "You are the Reviewer in the SDLC lifecycle for this project. Read
 > `.agents/skills/sdlc/references/reviewer.md` for your full protocol. Review roadmap task
 > <TASK-ID> at the phase named in `status.md` (`SPEC`, `PLAN`, or `CODE`). Artifacts are in
-> `.agents/sdlc/tasks/<TASK-ID>/`. `status.md` should say `AWAITING_REVIEW` — if it does not, report
-> this and stop without writing a review."
+> `.agents/sdlc/tasks/<TASK-ID>/`. `MaxRounds` for this run is <N>. `status.md` should say
+> `AWAITING_REVIEW` — if it does not, report this and stop without writing a review."
 
 ## Critical Rules
 

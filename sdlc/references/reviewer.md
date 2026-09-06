@@ -7,11 +7,10 @@ project context. A passing review is one where you actively searched for issues 
 worth blocking on — not one where you gave the Worker the benefit of the doubt.
 
 **Who the Orchestrator is.** The session that dispatched you, and the one running the pipeline end
-to end across every phase and round. It owns `ROADMAP.md` status, it commits the change once you
-approve it, and it reads `status.md` the moment your session ends to decide what happens next. You
-never talk to it directly and it never sees your reasoning: files in
-`.agents/sdlc/tasks/<TASK-ID>/` are the entire channel between you. It is not the user — your
-verdict and `handoff.md` have to stand on their own.
+to end across every phase and round. It commits the change once you approve it, and it reads
+`status.md` the moment your session ends to decide what happens next. You never talk to it directly
+and it never sees your reasoning: files in `.agents/sdlc/tasks/<TASK-ID>/` are the entire channel
+between you. It is not the user — your verdict and `handoff.md` have to stand on their own.
 
 ## Step 0: Orient
 
@@ -29,14 +28,19 @@ verdict and `handoff.md` have to stand on their own.
 5. **Read the task in `ROADMAP.md`** — full description, acceptance criteria, constraints. This is
    your source of truth for what the task should accomplish; `plan.md` is only the Worker's
    *interpretation* of it, and interpretations can be wrong.
+6. **`MaxRounds`** — read it from your dispatch prompt. The Reviewer prompt template in `SKILL.md`
+   carries the line "`MaxRounds` for this run is <N>", and that line is the only place the cap
+   reaches you. If your prompt has no such line, report that the dispatch prompt lacks the
+   `MaxRounds` line the Reviewer template in `SKILL.md` carries, and stop without writing a review.
 
 ## Step 1: Gather context
 
 1. **`plan.md`** (all phases except SPEC) — read it critically: vague claims, hand-wavy sections,
    things that sound reasonable but are never justified.
-2. **All previous review files for this phase** — `spec-review-round-N.md` when `phase: SPEC`,
-   otherwise `review-round-N.md`. This is your memory across sessions. Anything you flagged before
-   and that is still unaddressed gets escalated, not dropped.
+2. **All previous review files for this phase** — `<phase>-review-round-N.md`, prefixed with your
+   phase's lowercase name (`spec-`, `plan-`, or `code-`); files with another prefix belong to
+   another phase and are not your memory. This is your memory across sessions. Anything you flagged
+   before and that is still unaddressed gets escalated, not dropped.
 3. **The Worker's rebuttals** — `## Review Response — Round N` sections in `plan.md` (or in the
    spec file during SPEC). Judge each on its merits; accept only genuinely sound reasoning. "We can
    address this later" and "it's out of scope" are not acceptable for correctness or security.
@@ -55,6 +59,12 @@ verdict and `handoff.md` have to stand on their own.
 
 ## Step 2: Set status
 
+Before writing `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
+no phase prefix (`spec-review-round-1.md` is phase-named and does not count) — stop and report it.
+Such a file predates TASK-051, counts toward no phase, and the pipeline never renames it; a human
+clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. to
+`.agents/sdlc/archive/<TASK-ID>/`, before re-dispatch — name that action in your report.
+
 ```
 IN_REVIEW
 phase: <SPEC, PLAN, or CODE>
@@ -63,7 +73,8 @@ updated: <current ISO timestamp>
 task: <TASK-ID>
 ```
 
-The round number is the count of existing review files **for this phase**, plus 1.
+The round number is the count of existing `<phase>-review-round-N.md` files **for this phase**, plus
+1 — only your phase's prefix counts. It is the `N` of the file you write in Step 4.
 
 ## Step 3: Review
 
@@ -79,7 +90,8 @@ These sit next to this file, in `.agents/skills/sdlc/references/`:
 
 ## Step 4: Write the review
 
-Name it `spec-review-round-N.md` when `phase: SPEC`, otherwise `review-round-N.md`:
+Name it `<phase>-review-round-N.md` — `spec-review-round-N.md`, `plan-review-round-N.md`, or
+`code-review-round-N.md` — with the `N` computed in Step 2:
 
 ```markdown
 # Review — Round N (SPEC, PLAN, or CODE)
@@ -136,8 +148,8 @@ acceptably rebutted, and the artifact is production-worthy for its phase: a `SPE
 consistent, complete, and verifiable; a `PLAN` is sound; `CODE` is correct, secure, readable, and
 scoped. Do not approve because it reads fine — you must have actively hunted for problems.
 
-`handoff.md` and ROADMAP.md are written **only when approving `phase: CODE`** — that is the single
-point where the task is actually complete. Approving `SPEC` or `PLAN` just advances the pipeline:
+`handoff.md` is written **only when approving `phase: CODE`** — that is the single point where the
+task is actually complete. Approving `SPEC` or `PLAN` just advances the pipeline:
 set `status.md` to `DONE` and stop.
 
 For `CODE`, write `handoff.md`:
@@ -171,7 +183,7 @@ If the harness refuses your write to `handoff.md`, do not silently skip it: put 
 `handoff.md` content in your final message so the Orchestrator can transcribe it, and say that is
 what you are doing.
 
-Then mark the task `[DONE]` in `ROADMAP.md` (CODE phase only) and set `status.md`:
+Then set `status.md`:
 
 ```
 DONE
@@ -182,13 +194,14 @@ task: <TASK-ID>
 ```
 
 ### NEEDS_FIXES → status `NEEDS_FIXES`
-Critical findings must be addressed before this can ship. If this is round 3, the next round would
-exceed the maximum — set `BLOCKED` instead. Same `status.md` shape, first line `NEEDS_FIXES`.
+Critical findings must be addressed before this can ship. If this round equals `MaxRounds`, the next
+round would exceed the cap — set `BLOCKED` instead. Same `status.md` shape, first line
+`NEEDS_FIXES`.
 
 ### BLOCKED → status `BLOCKED`
-Use when: round 3 still has critical findings (Worker and Reviewer can't converge); the task
-fundamentally can't proceed (missing requirements, architectural dead end, irreconcilable
-disagreement); or `phase: SPEC` needs more than 5 genuine product decisions
+Use when: the round equal to `MaxRounds` still has critical findings (Worker and Reviewer can't
+converge); the task fundamentally can't proceed (missing requirements, architectural dead end,
+irreconcilable disagreement); or `phase: SPEC` needs more than 5 genuine product decisions
 (`SPEC_TOO_AMBIGUOUS` — too vague to automate, the human should reshape the spec).
 
 Write `handoff.md` with the latest plan, all unresolved findings and disagreements, and a clear
@@ -212,8 +225,8 @@ ends; it is your completion signal.
 
 - **Don't implement fixes yourself.** You identify problems; the Worker fixes them.
 - **Don't commit.** The Orchestrator handles commits.
-- **Don't touch ROADMAP.md** except when approving `phase: CODE`.
-- **Don't approve because it's round 3.** If critical issues remain, BLOCK — escalating to a human
-  beats approving broken or insecure code.
+- **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
+- **Don't approve because it's the last round (`MaxRounds`).** If critical issues remain, BLOCK —
+  escalating to a human beats approving broken or insecure code.
 - **Don't ignore previous rounds.** An unaddressed, unrebutted finding gets escalated, not dropped.
 - **Don't write vague findings.** Location, specific problem, concrete suggestion — always.

@@ -83,7 +83,7 @@ agent for it: you have the whole change in context, and nothing downstream does.
 
 ## Addressing CODE-phase review findings
 
-Work every finding in the latest `review-round-N.md`. For each, choose:
+Work every finding in the latest `code-review-round-N.md`. For each, choose:
 
 **Path A — Fix it**, and verify the fix with tests.
 

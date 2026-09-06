@@ -2,9 +2,10 @@
 
 Working record of a design session held 2026-08-19/20 between the skill's author and a
 design-partner agent. The agent walked `SKILL.md` and the author reviewed it section by
-section; the session ended mid-walkthrough when the dev container died. **Nothing below has
-been implemented.** Each item is either *agreed* (author decided), *recommended* (agent's
-proposal, no decision yet), or *open*.
+section; the session ended mid-walkthrough when the dev container died. **Implementation is
+delivered by `spec/spec-20260905-sdlc-skill-hardening.md` as ROADMAP TASK-051 … TASK-059 in the
+Ricci repository; each task's submodule commit is tagged `sdlc-task-NNN`.** Each item is either
+*agreed* (author decided), *recommended* (agent's proposal, no decision yet), or *open*.
 
 Two source documents back this up:
 - the design partner's transcript: `~/.claude/projects/-IdeaProjects-Ricci/ef584fc6-25f5-4dd9-9f1d-07e4b79b8b66/subagents/agent-ad847d6fbf3ef9a61.jsonl`
