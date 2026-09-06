@@ -19,12 +19,17 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    review; the binding detail lives in those files, not the README.
 2. **Project rules** — `CLAUDE.md`, `GEMINI.md`, `.agents/rules.md` or similar: domain-specific
    review criteria (financial precision, security policy, style mandates).
-3. **Find the task** — a directory under `.agents/sdlc/tasks/` whose `status.md` says
-   `AWAITING_REVIEW`. If several match, use the one named in the prompt; if none, report and stop.
-4. **Identify the phase** from `status.md`: `SPEC`, `PLAN`, or `CODE`. A `dispatched.md` beside it
-   is the Orchestrator's in-flight marker and lock — **not yours**: never read, write, or delete it.
-   Legacy `dispatched:` / `dispatched_at:` keys inside `status.md` are obsolete; ignore them and
-   drop them when you rewrite the file in Step 2 and Step 6.
+3. **Find the task** — its ID comes from your dispatch prompt; you never scan
+   `.agents/sdlc/tasks/` for a task to take, and a prompt naming no task ID means you report that
+   and stop. The Orchestrator created that task's directory and wrote the first `status.md` — the
+   handshake — before dispatching you. On finding it present, confirm it names your task and
+   proceed; Step 2 updates it in place. On finding it absent — including when a human invoked you
+   directly — the task was not dispatched by the Orchestrator: report that and stop, writing no
+   `status.md` and creating no directory.
+4. **Identify the phase** from your **dispatch prompt** — `SPEC`, `PLAN`, or `CODE`; the Reviewer
+   template in `SKILL.md` carries it. The dispatched phase governs: if `status.md` names a different
+   one, report the mismatch and stop without reviewing. A `dispatched.md` beside it is the
+   Orchestrator's in-flight marker and lock — **not yours**: never read, write, or delete it.
 5. **Read the task in `ROADMAP.md`** — full description, acceptance criteria, constraints. This is
    your source of truth for what the task should accomplish; `plan.md` is only the Worker's
    *interpretation* of it, and interpretations can be wrong.
@@ -213,7 +218,7 @@ phase: <SPEC, PLAN, or CODE>
 round: <current round number>
 updated: <current ISO timestamp>
 task: <TASK-ID>
-reason: <MAX_ROUNDS_EXCEEDED | MISSING_REQUIREMENTS | NEEDS_HUMAN_DECISION | SPEC_TOO_AMBIGUOUS>
+reason: <one of the canonical block reasons in `SKILL.md`>
 ```
 
 ## Step 6: Final status update

@@ -93,9 +93,9 @@ decided goes in writing, into the artifacts.
 
 ## Step 1: Identify the task
 
-**Given a task ID** → find it in `ROADMAP.md` (`references/roadmap-spec.md` explains the format) and
-read its description, priority, and acceptance criteria.
-**Asked for "the next task"** → the first `[PENDING]` task. If none, report and stop.
+Your task ID comes from your dispatch prompt — you never pick one. Find it in `ROADMAP.md`
+(`references/roadmap-spec.md` explains the format) and read its description, priority, and
+acceptance criteria. A dispatch prompt that names no task ID: report that and stop.
 
 Then record, before anything else:
 
@@ -108,15 +108,25 @@ Then record, before anything else:
 - **Context pointers** — related files, APIs, prior decisions. This is your surgical reading list.
 - **Dependencies** — look for "Depends on:" / "Prerequisite:". Every one must be `[DONE]` in the
   ROADMAP; if not, set `BLOCKED`, reason `DEPENDENCY_NOT_MET`, and stop. Do not plan or implement.
+  Every reason you emit comes from the canonical block-reason list in `SKILL.md`; that list is
+  closed, and this file does not restate it.
 
 ## Step 2: Task directory & status
 
-Create `.agents/sdlc/tasks/<TASK-ID>/` if it doesn't exist and write `status.md` using the plain
-template below. If the existing file carries legacy `dispatched:` / `dispatched_at:` keys, let them
-go — the Orchestrator's in-flight marker now lives in `dispatched.md`, which is **not yours**:
-never read, write, or delete it.
+The Orchestrator created `.agents/sdlc/tasks/<TASK-ID>/` and wrote the first `status.md` — the
+handshake — before dispatching you. **Find it and update it in place**; you create neither. Finding
+its first line already `IN_PROGRESS` is normal: it is the Orchestrator's handshake on the spec-less
+path, or your own earlier write in this phase. It is not another agent's lock and not a dirty-tree
+signal.
 
-Before writing `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
+**If `status.md` does not exist**, the task was not dispatched by the Orchestrator — including when
+a human invoked you directly. Report that and stop: write no `status.md`, create no directory. This
+is not a block; you leave no artifact at all.
+
+A `dispatched.md` beside it is the Orchestrator's in-flight marker and lock — **not yours**: never
+read, write, or delete it.
+
+Before updating `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
 no phase prefix (`spec-review-round-1.md` is phase-named and does not count) — stop and report it.
 Such a file predates TASK-051, counts toward no phase, and the pipeline never renames it; a human
 clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. to
@@ -128,6 +138,19 @@ phase: <SPEC | PLAN | CODE>
 round: <the count of this phase's `<phase>-review-round-N.md` files, plus one — 1 in a fresh phase>
 updated: <current ISO timestamp>
 task: <TASK-ID>
+```
+
+When you block instead — Step 0's dirty tree, Step 1's unmet dependency, or any other stop this
+protocol tells you to record — write the same five keys with `BLOCKED` on the first line and a
+sixth `reason:` key, drawn from the canonical block-reason list in `SKILL.md`:
+
+```
+BLOCKED
+phase: <SPEC | PLAN | CODE>
+round: <counted as above>
+updated: <current ISO timestamp>
+task: <TASK-ID>
+reason: <one of the canonical block reasons in `SKILL.md`>
 ```
 
 ## Step 3: Read the protocol for your action
@@ -205,6 +228,11 @@ task: <TASK-ID>
 The round number is the count of existing `<phase>-review-round-N.md` files for **this phase**, plus
 one — only this phase's prefix counts; same count and same stop as Step 2. First submission is round
 1, after the first review round 2, and so on.
+
+If you are ending in `BLOCKED` rather than `AWAITING_REVIEW`, use the `BLOCKED` template in Step 2 —
+the same keys plus `reason:`, drawn from the canonical list in `SKILL.md`. Those two are the only
+statuses a Worker session ends on; `IN_PROGRESS` from Step 2 is the only other one you ever write,
+and each of the three has a template.
 
 ## What NOT to do
 

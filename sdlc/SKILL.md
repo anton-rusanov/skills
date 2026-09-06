@@ -1,6 +1,6 @@
 ---
 name: sdlc
-description: Orchestrate autonomous development with separate Worker and Reviewer agent sessions coordinated through filesystem artifacts. Use whenever the user asks to implement, plan, or review a roadmap task, address review findings, run the SDLC pipeline, or do plan-then-review development. Trigger phrases: "work on the next roadmap task", "create a plan for task X", "review the current roadmap task", "address review findings", "run the pipeline", "implement from the roadmap", "autonomous development". Also use when the user mentions ROADMAP.md, code review rounds, or plan-review cycles.
+description: Orchestrate autonomous development with separate Worker and Reviewer agent sessions coordinated through filesystem artifacts. Use whenever the user asks to implement, plan, or review a roadmap task, address review findings, run the SDLC pipeline, or do plan-then-review development. Trigger phrases that start an Orchestrator run, which locks the task and dispatches every subagent itself: "work on the next roadmap task", "review the current roadmap task", "run the pipeline", "implement from the roadmap", "autonomous development". Trigger phrases carried by a dispatched Worker or Reviewer, which always name the task the Orchestrator dispatched them on: "create a plan for task X", "address review findings". No phrase authorizes an agent to pick its own task. Also use when the user mentions ROADMAP.md, code review rounds, or plan-review cycles.
 ---
 
 # SDLC Lifecycle
@@ -16,15 +16,25 @@ Two roles, auto-detected from the prompt:
 
 | Mode | Trigger | Protocol file to read |
 |------|---------|-----------------------|
-| **WORKER** | "implement task X", "work on next roadmap task", "create a plan for task X", "address (spec) review findings" | `references/worker.md` |
-| **REVIEWER** | "review the current roadmap task", "review the plan for task X" | `references/reviewer.md` |
+| **WORKER** | "implement task X", "create a plan for task X", "address (spec) review findings for task X" | `references/worker.md` |
+| **REVIEWER** | "review the plan for task X", "review the code for task X" | `references/reviewer.md` |
 
-If the prompt is ambiguous: a task whose `status.md` says `AWAITING_REVIEW` → REVIEWER, otherwise
-WORKER. Read your protocol file before doing anything else.
+Every phrase in those two rows names a task, because the task ID always comes from the dispatch
+prompt: an agent dispatched into either role without one reports that and stops, and no agent picks
+a task for itself.
+
+**Routing precedence.** A prompt that states its own role decides the mode. Every subagent dispatch
+names its role in its opening line, so a dispatched subagent never self-routes whatever phrases its
+action carries. The trigger phrases above never decide the mode on their own — they say which
+phrases belong to which role *once the role is known*. A prompt that states no role is a human at
+the pipeline entry point and routes to the Orchestrator, whether it names a task ID (a bare "review
+the plan for TASK-052" starts an Orchestrator run, which then dispatches the Reviewer properly) or
+names none ("work on the next roadmap task"). Read your protocol file before doing anything else.
 
 When the user asks to run the full pipeline ("run the pipeline", "implement TASK-003", "work on all
-roadmap tasks"), **this session is the Orchestrator** — follow the rest of this file and delegate
-the Worker/Reviewer sessions as subagents.
+roadmap tasks", "work on the next roadmap task", "review the current roadmap task"), or hands this
+session a task ID without naming a role, **this session is the Orchestrator** — follow the rest of
+this file and delegate the Worker/Reviewer sessions as subagents.
 
 ## Artifact Protocol
 
@@ -32,7 +42,7 @@ Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored):
 
 | File | Written by | Purpose |
 |---|---|---|
-| `status.md` | both | The handshake. First line is the status keyword. |
+| `status.md` | Orchestrator (creates the handshake), then Worker and Reviewer | The handshake. First line is the status keyword. |
 | `plan.md` | Worker | The implementation plan; also holds the Worker's rebuttals. |
 | `progress.md` | Worker | Append-only checkpoint log. Lets a Worker killed mid-flight be replaced without redoing — or blindly trusting — its partial work. |
 | `<phase>-review-round-N.md` | Reviewer | Findings, one file per round: `spec-review-round-N.md`, `plan-review-round-N.md`, `code-review-round-N.md`. The next Reviewer session reads its own phase's files — this is how it "remembers". A file named exactly `review-round-N.md` (no phase prefix) predates TASK-051 and counts toward no phase; `worker.md` Step 2 and `reviewer.md` Step 2 stop on one, and a human clears it by moving the bare files aside (`.agents/sdlc/archive/<TASK-ID>/`). |
@@ -49,33 +59,46 @@ updated: 2026-04-27T21:43:00
 task: TASK-003
 ```
 
-The five keys are the subagent's handshake. **`status.md` carries no in-flight marker** — earlier
-versions of this skill appended `dispatched:` / `dispatched_at:` here and inferred a mid-flight
-death from their presence. That never worked: `references/worker.md` Step 2 instructs the Worker to
-drop those keys *on startup*, before doing any work, so the marker was gone within about a minute
-of dispatch and every later death looked identical to a clean finish. The in-flight marker now
-lives in `dispatched.md`, a file no subagent ever writes. If you see `dispatched:` keys in an old
-`status.md`, ignore them.
+The five keys are the handshake. **You** write it before the task's first dispatch (loop step 1
+below); each subagent updates it in place thereafter. **`status.md` carries no in-flight marker** —
+that marker lives in `dispatched.md`, a file no subagent ever reads or writes.
 
 **`round` is the *phase* round.** Round N of a phase is the round whose review is
 `<phase>-review-round-N.md`: a Worker submitting `AWAITING_REVIEW` writes this phase's review-file
-count plus one, the Reviewer writes the same number and then produces that file, and each phase
-starts at 1 — CODE round 1 follows PLAN's last round, whatever its number. If you inherit a `round:`
-that disagrees with the value derivable from that phase's review filenames (count + 1 at
-`AWAITING_REVIEW`, count at `NEEDS_FIXES`/`DONE`), correct it before dispatching and record the
-correction in `orchestrator-notes.md`.
+count plus one, the Reviewer writes the same number and then produces that file, the Orchestrator
+writes `round: 1` in the handshake — the same count-plus-one value, since the phase it is about to
+dispatch has no review files yet — and each phase starts at 1: CODE round 1 follows PLAN's last
+round, whatever its number. If you inherit a `round:` that disagrees with the value derivable from
+that phase's review filenames (count + 1 at `AWAITING_REVIEW`, count at `NEEDS_FIXES`/`DONE`),
+correct it before dispatching and record the correction in `orchestrator-notes.md`.
 
 `phase` tells the Reviewer **what** to review: `SPEC` (the governing spec under `spec/`, no plan or
 code yet), `PLAN` (`plan.md`, no code yet), `CODE` (`git diff` against the approved plan).
 
 | Status | Meaning | Who sets it |
 |--------|---------|-------------|
-| `IN_PROGRESS` | Worker is planning/implementing | Worker |
-| `AWAITING_REVIEW` | Worker done, artifact ready for review | Worker |
+| `IN_PROGRESS` | Task locked and about to be dispatched to a Worker, or a Worker planning/implementing | Worker, Orchestrator (handshake) |
+| `AWAITING_REVIEW` | An artifact is ready for review: the Worker's output, or — at a Phase 0 handshake — the governing spec | Worker, Orchestrator (handshake) |
 | `IN_REVIEW` | Reviewer is reviewing | Reviewer |
 | `NEEDS_FIXES` | Reviewer found issues to address | Reviewer |
 | `DONE` | Reviewer approved this phase | Reviewer |
-| `BLOCKED` | Rounds exhausted or unresolvable issue | Reviewer |
+| `BLOCKED` | Rounds exhausted, a precondition an agent refuses to start against, or an unresolvable issue | Worker, Reviewer, Orchestrator |
+
+**Block reasons.** A `BLOCKED` first line always carries a `reason:` key, and this is the canonical
+list every role draws it from — `references/worker.md` and `references/reviewer.md` refer here
+rather than restating it. The list is **closed**: an agent that needs a reason it cannot find here
+blocks with the nearest listed one and says so in its report.
+
+| Reason | Used when |
+|---|---|
+| `DIRTY_WORKING_TREE` | The tree carries changes the agent's action does not explain, so finished work cannot be told from debris |
+| `DEPENDENCY_NOT_MET` | A `Depends on:` / `Prerequisite:` task is not `[DONE]` |
+| `MAX_ROUNDS_EXCEEDED` | The round equal to `MaxRounds` still has critical findings |
+| `MISSING_REQUIREMENTS` | The task cannot proceed as specified — an architectural dead end or a gap no agent may close by deciding |
+| `NEEDS_HUMAN_DECISION` | A product or intent call only the user can make |
+| `SPEC_TOO_AMBIGUOUS` | `phase: SPEC` needs more than ~5 genuine product decisions — too vague to automate |
+| `WORKER_DID_NOT_SIGNAL` | A dispatched Worker returned without leaving `AWAITING_REVIEW`, and wrote no reason of its own |
+| `REVIEWER_DID_NOT_SIGNAL` | A dispatched Reviewer returned without a verdict status, and wrote no reason of its own |
 
 ## ROADMAP.md Format
 
@@ -156,14 +179,34 @@ Committing it up front also removes the only routine reason your worktree would 
 you. Never stash the lock to get a merge through — that deletes the signal for exactly as long as
 the window is open.
 
+**Then write the handshake — after that flip is committed, and before the task's first dispatch.**
+You create `status.md`; no other role's protocol does. The task's first dispatch is Phase 0 when a
+product spec governs the task and Phase 1 when none does; write the handshake for whichever of the
+two comes first, with `phase` set to the phase you are about to dispatch and `round: 1`:
+
+```
+AWAITING_REVIEW
+phase: SPEC
+round: 1
+updated: <current ISO timestamp, read from the clock>
+task: <TASK-ID>
+```
+
+The first line is `AWAITING_REVIEW` when that first dispatch is a Reviewer (Phase 0, where the
+artifact awaiting review is the governing spec) and `IN_PROGRESS` when it is a Worker (Phase 1, with
+`phase: PLAN`). Then record the creation in `orchestrator-notes.md` — **its timestamp, the phase you
+dispatched, and the first line you wrote** — so a later session can tell a handshake you wrote from
+one a subagent left behind.
+
 **2 — Phase 0: Spec review** *(only when a product spec governs the task — the prompt references a
 `spec/spec-*.md` or the ROADMAP task links one; otherwise skip straight to Phase 1)*.
 
 Harden the spec before anyone plans against it:
 
-a. Delegate to a **Reviewer** with `phase: SPEC` (action: "Poke holes in the product spec for
-   roadmap task <TASK-ID>"). It hunts ambiguity, contradictions, missing requirements, and
-   unverifiable acceptance criteria, then writes `spec-review-round-N.md` and a verdict.
+a. Delegate to a **Reviewer**, filling the template's `<phase>` with `SPEC` and its `<action>` with
+   "Poke holes in the product spec for roadmap task <TASK-ID>". It hunts ambiguity, contradictions,
+   missing requirements, and unverifiable acceptance criteria, then writes `spec-review-round-N.md`
+   and a verdict.
 
 b. Read `status.md` and branch as in the **round loop** below, except the Worker action is
    "Address spec review findings for roadmap task <TASK-ID>" (it edits the spec under `spec/`,
@@ -229,8 +272,12 @@ orchestrator, Worker, and Reviewer — run on the same model tier. If the orches
 workers and reviewers will be Fable 5. If Opus 5, they will be Opus 5, and so on.
 
 **Round loop (each phase).** After every subagent returns, read `status.md`:
-- Worker returned anything but `AWAITING_REVIEW` → **blocked**, reason `WORKER_DID_NOT_SIGNAL`.
-- Delegate to a **Reviewer**, then read `status.md` again:
+- Worker returned `BLOCKED` → **blocked**, reason from `status.md`.
+- Worker returned anything else that is not `AWAITING_REVIEW` → **blocked**, reason
+  `WORKER_DID_NOT_SIGNAL`.
+- Delegate to a **Reviewer**, filling the template's `<phase>` with the phase being reviewed — the
+  one in `status.md`, which the Worker set when it submitted — and its `<action>` with the review
+  action for that phase. Then read `status.md` again:
   - `DONE` → phase approved; advance.
   - `NEEDS_FIXES`, round < `MaxRounds` → delegate to Worker ("Address review findings for roadmap
     task <TASK-ID>"), verify `AWAITING_REVIEW` (its `round` is count + 1 by the definition above),
@@ -275,10 +322,14 @@ Act on the `CreatePR` decision resolved at the start (do not re-ask):
 **7 — Disarm.** When the last task in `TaskFilter` is done, `CronDelete` the watchdog before you
 report.
 
-**Blocked outcome (any step).** Set `status.md`'s first line to `BLOCKED` with the reason if the
-subagent didn't, revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`; block
-details live in `status.md`), then continue to the next task if `ContinueOnBlocked` is true —
-otherwise `CronDelete` the watchdog, stop, and report which task is blocked and why. The same
+**Blocked outcome (any step).** Set `status.md`'s first line to `BLOCKED`, **propagating the
+subagent's own `reason:` whenever it wrote one** — never overwrite a reason already present with one
+of your own, they mean different things. Mint a reason yourself, from the canonical list above, only
+when the subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` are yours to
+judge, and `WORKER_DID_NOT_SIGNAL` / `REVIEWER_DID_NOT_SIGNAL` exist for a subagent that wrote none.
+Then revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`; block details
+live in `status.md`) and continue to the next task if `ContinueOnBlocked` is true — otherwise
+`CronDelete` the watchdog, stop, and report which task is blocked and why. The same
 applies at the Phase 0 decision gate: if you are stopping to wait on the user, disarm first — the
 watchdog exists to restart stalled *work*, not to nag someone who owes you an answer.
 
@@ -305,9 +356,15 @@ Then classify:
 
 | What you find | What it means | What to do |
 |---|---|---|
-| No `dispatched.md` | The last subagent finished cleanly | Continue the round loop from `status.md` |
+| No `dispatched.md`, and **none** of `progress.md`, `plan.md`, `<phase>-review-round-N.md`, `handoff.md` exists | You wrote the handshake but the task's first dispatch was never made — no subagent has run | Make that first dispatch, with the role and phase the handshake names. It spends no round |
+| No `dispatched.md`, and **any** of those artifacts exists | A subagent has run and finished | Continue the round loop from `status.md` |
 | `dispatched.md` present, and you are a *fresh* session (the run died with it) | That subagent died mid-flight — its reasoning is gone, its work is partial and unreviewed | Assess the tree, log it, delete `dispatched.md`, re-dispatch the same action |
 | `dispatched.md` present and you are the *same* session that armed it | You have not received its completion notification, so **it is still running** | Wait. Do not dispatch alongside it. |
+
+Those first two rows are discriminated by a single witness — whether any artifact the Artifact
+Protocol table assigns exclusively to a subagent exists — because nothing in this protocol durably
+records a dispatch: `dispatched.md` is deleted on completion, and the handshake record in
+`orchestrator-notes.md` covers the creation, not each dispatch.
 
 **Assessing the tree after a death.** You cannot tell finished work from abandoned work by looking
 at it. `progress.md` is the successor's only trustworthy record of what actually landed. Anything
@@ -336,7 +393,8 @@ submission; the round it was dispatched for is still unspent.
 
 ### Subagent prompt templates
 
-Use verbatim, filling in `<TASK-ID>`, `<action>`, and the run's `MaxRounds`. Subagent calls are
+Use verbatim, filling every slot the template carries: `<TASK-ID>` and `<action>` for the Worker;
+`<TASK-ID>`, `<phase>`, `<action>` and the run's `MaxRounds` for the Reviewer. Subagent calls are
 **asynchronous**: the `Agent` tool returns immediately and a task-notification arrives when the
 agent completes or is killed. Wait for that notification — never poll the filesystem to guess at
 its state.
@@ -351,16 +409,21 @@ its state.
 **Reviewer:**
 > "You are the Reviewer in the SDLC lifecycle for this project. Read
 > `.agents/skills/sdlc/references/reviewer.md` for your full protocol. Review roadmap task
-> <TASK-ID> at the phase named in `status.md` (`SPEC`, `PLAN`, or `CODE`). Artifacts are in
-> `.agents/sdlc/tasks/<TASK-ID>/`. `MaxRounds` for this run is <N>. `status.md` should say
-> `AWAITING_REVIEW` — if it does not, report this and stop without writing a review."
+> <TASK-ID> at `phase: <phase>` — `SPEC` (the governing spec under `spec/`), `PLAN` (`plan.md`) or
+> `CODE` (`git diff`). Your action: `<action>` — one of: 'Poke holes in the product spec for roadmap
+> task <TASK-ID>' | 'Review the plan for roadmap task <TASK-ID>' | 'Review the code for roadmap task
+> <TASK-ID>'. Artifacts are in `.agents/sdlc/tasks/<TASK-ID>/`. `MaxRounds` for this run is <N>. The
+> phase in this prompt governs: if `status.md` names a different one, report the mismatch and stop
+> without reviewing. `status.md` should say `AWAITING_REVIEW` — if it does not, report this and stop
+> without writing a review."
 
 ## Critical Rules
 
 1. **Never skip the plan.** However simple the task looks, `plan.md` is written and reviewed before
    any code.
-2. **`status.md` is the handshake.** Always update it as the LAST action of a session. Updating it
-   early or skipping it breaks the pipeline.
+2. **`status.md` is the handshake.** In a Worker or Reviewer session, always update it as the LAST
+   action — updating it early or skipping it breaks the pipeline. The one exception is the
+   Orchestrator's own handshake write, which happens mid-loop, before the task's first dispatch.
 3. **Clean git state.** The Worker verifies `git status` before starting, and a dirty tree is debris
    unless its **action** explains it: the ROADMAP lock and uncommitted spec edits always, the
    previous round's code when addressing CODE findings, and a killed predecessor's partial work

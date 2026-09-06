@@ -57,11 +57,12 @@ to be able to see that `TASK-003` is `[DONE]`, so keep the index in `ROADMAP.md`
 
 ## Dependencies
 
-Declare them in the description: `Depends on: TASK-003` / `Prerequisite: TASK-003`. When the Worker
-picks up a task, it checks each declaration; if any dependency is not `[DONE]`, it immediately sets
-`BLOCKED` with reason `DEPENDENCY_NOT_MET`. This works regardless of task order in the file. Once a
-dependency is satisfied and archived, drop the line — a stale `Depends on:` pointing at completed
-work is noise the next agent has to re-verify.
+Declare them in the description: `Depends on: TASK-003` / `Prerequisite: TASK-003`. The Worker
+checks each declaration of the task it was dispatched on; if any dependency is not `[DONE]`, it
+immediately sets `BLOCKED` with reason `DEPENDENCY_NOT_MET`, from the canonical block-reason list in
+`SKILL.md`. This works regardless of task order in the file. Once a dependency is satisfied and
+archived, drop the line — a stale `Depends on:` pointing at completed work is noise the next agent
+has to re-verify.
 
 ## Task descriptions
 
