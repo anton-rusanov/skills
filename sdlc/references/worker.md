@@ -136,7 +136,7 @@ clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. t
 IN_PROGRESS
 phase: <SPEC | PLAN | CODE>
 round: <the count of this phase's `<phase>-review-round-N.md` files, plus one — 1 in a fresh phase>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
@@ -148,7 +148,7 @@ sixth `reason:` key, drawn from the canonical block-reason list in `SKILL.md`:
 BLOCKED
 phase: <SPEC | PLAN | CODE>
 round: <counted as above>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 reason: <one of the canonical block reasons in `SKILL.md`>
 ```
@@ -189,22 +189,25 @@ migration validated, a suite green. Not when you are about to start one. Lead ev
 phase:
 
 ```
-- 2026-04-27T21:52 — CODE step 3/9 done: added listing_comps migration; flywayValidate green.
-- 2026-04-27T22:04 — CODE step 4/9 done: rebuild() captures the instant before the index read.
-- 2026-04-27T22:09 — CODE: wrote wire/client-detail-with-comps.json. WRITTEN, UNVERIFIED — successor must re-capture it from a real run before touching production code.
+- 2026-04-27T21:52:00Z — CODE step 3/9 done: added listing_comps migration; flywayValidate green.
+- 2026-04-27T22:04:00Z — CODE step 4/9 done: rebuild() captures the instant before the index read.
+- 2026-04-27T22:09:00Z — CODE: wrote wire/client-detail-with-comps.json. WRITTEN, UNVERIFIED — successor must re-capture it from a real run before touching production code.
 ```
 
-**Never write a timestamp you composed yourself.** Run
+**Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
+`progress.md`, and on any line you add on your own initiative — is the stdout of
 
 ```bash
-date -u +%Y-%m-%dT%H:%M
+date -u +%Y-%m-%dT%H:%M:%SZ
 ```
 
-as a tool call at the moment you append, and paste its stdout into the entry **unedited** — do not
-round it, adjust it, or reuse one from an earlier entry. You do not have a reliable clock; every
-timestamp you produce without running this is a guess. Guessed entries have been observed running
-non-monotonically and drifting tens of minutes, which makes this file useless for the one job it
-has: telling a successor what actually landed, and in what order.
+run as a tool call at the moment of each write — in the same step as the write, once per value
+written — and pasted unedited: do not round it, adjust it, advance it, or reuse one from an earlier
+entry or from earlier in this session. Never derive one from a value already on disk — `status.md`'s
+`updated:` included. You do not have a reliable clock: a value produced any other way is a guess,
+and a bare `date` emits the host's local zone wearing a `Z` where a reader expects UTC. Guessed
+entries have been observed running non-monotonically and drifting tens of minutes, which makes this
+file useless for the one job it has: telling a successor what actually landed, and in what order.
 
 Append only, never rewrite. One line per entry: what completed, and the evidence it completed. A
 file you created but have not verified is **not** a finished unit — if you record it at all, mark
@@ -221,7 +224,7 @@ The Orchestrator reads `status.md` the moment your session ends; it is your comp
 AWAITING_REVIEW
 phase: <SPEC, PLAN, or CODE>
 round: <current round number>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 

@@ -74,12 +74,21 @@ clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. t
 IN_REVIEW
 phase: <SPEC, PLAN, or CODE>
 round: <current round number>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
 The round number is the count of existing `<phase>-review-round-N.md` files **for this phase**, plus
 1 — only your phase's prefix counts. It is the `N` of the file you write in Step 4.
+
+**Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
+your review file, `handoff.md`, and on any line you add on your own initiative — is the stdout of
+`date -u +%Y-%m-%dT%H:%M:%SZ`, run as a tool call at the moment of each write — in the same step as
+the write, once per value written — and pasted unedited: do not round it, adjust it, advance it, or
+reuse one from an earlier entry or from earlier in this session.
+Never derive one from a value already on disk — `status.md`'s `updated:` included. You do not have a
+reliable clock: a value produced any other way is a guess, and a bare `date` emits the host's local
+zone wearing a `Z` where a reader expects UTC.
 
 ## Step 3: Review
 
@@ -194,7 +203,7 @@ Then set `status.md`:
 DONE
 phase: <SPEC, PLAN, or CODE>
 round: <final round number>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
@@ -216,7 +225,7 @@ statement of what the human must decide. Then `status.md`:
 BLOCKED
 phase: <SPEC, PLAN, or CODE>
 round: <current round number>
-updated: <current ISO timestamp>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 reason: <one of the canonical block reasons in `SKILL.md`>
 ```

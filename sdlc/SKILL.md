@@ -55,13 +55,22 @@ Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored):
 AWAITING_REVIEW
 phase: PLAN
 round: 1
-updated: 2026-04-27T21:43:00
+updated: 2026-04-27T21:43:00Z
 task: TASK-003
 ```
 
 The five keys are the handshake. **You** write it before the task's first dispatch (loop step 1
 below); each subagent updates it in place thereafter. **`status.md` carries no in-flight marker** —
 that marker lives in `dispatched.md`, a file no subagent ever reads or writes.
+
+**Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
+`dispatched.md`, `orchestrator-notes.md`, and on any line you add on your own initiative — is the
+stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run as a tool call at the moment of each write — in the
+same step as the write, once per value written — and pasted unedited: do not round it, adjust it,
+advance it, or reuse one from an earlier entry or from earlier in this session.
+Never derive one from a value already on disk — `status.md`'s `updated:` included. You do not have a
+reliable clock: a value produced any other way is a guess, and a bare `date` emits the host's local
+zone wearing a `Z` where a reader expects UTC.
 
 **`round` is the *phase* round.** Round N of a phase is the round whose review is
 `<phase>-review-round-N.md`: a Worker submitting `AWAITING_REVIEW` writes this phase's review-file
@@ -70,7 +79,8 @@ writes `round: 1` in the handshake — the same count-plus-one value, since the 
 dispatch has no review files yet — and each phase starts at 1: CODE round 1 follows PLAN's last
 round, whatever its number. If you inherit a `round:` that disagrees with the value derivable from
 that phase's review filenames (count + 1 at `AWAITING_REVIEW`, count at `NEEDS_FIXES`/`DONE`),
-correct it before dispatching and record the correction in `orchestrator-notes.md`.
+correct it before dispatching — rewrite every key of the file, with `updated:` the stdout of
+`date -u +%Y-%m-%dT%H:%M:%SZ`, run now — and record the correction in `orchestrator-notes.md`.
 
 `phase` tells the Reviewer **what** to review: `SPEC` (the governing spec under `spec/`, no plan or
 code yet), `PLAN` (`plan.md`, no code yet), `CODE` (`git diff` against the approved plan).
@@ -188,15 +198,16 @@ two comes first, with `phase` set to the phase you are about to dispatch and `ro
 AWAITING_REVIEW
 phase: SPEC
 round: 1
-updated: <current ISO timestamp, read from the clock>
+updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
 The first line is `AWAITING_REVIEW` when that first dispatch is a Reviewer (Phase 0, where the
 artifact awaiting review is the governing spec) and `IN_PROGRESS` when it is a Worker (Phase 1, with
-`phase: PLAN`). Then record the creation in `orchestrator-notes.md` — **its timestamp, the phase you
-dispatched, and the first line you wrote** — so a later session can tell a handshake you wrote from
-one a subagent left behind.
+`phase: PLAN`). Then record the creation in `orchestrator-notes.md` — **the time you write this
+record (stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — a fresh read, not the handshake's
+`updated:`), the phase you dispatched, and the first line you wrote** — so a later session can tell
+a handshake you wrote from one a subagent left behind.
 
 **2 — Phase 0: Spec review** *(only when a product spec governs the task — the prompt references a
 `spec/spec-*.md` or the ROADMAP task links one; otherwise skip straight to Phase 1)*.
@@ -243,7 +254,7 @@ role: WORKER
 action: Implement the approved plan for roadmap task TASK-003
 phase: CODE
 round: 1
-dispatched_at: <current ISO timestamp, read from the clock>
+dispatched_at: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 ```
 
 Delete it the moment that agent's completion notification arrives. Two rules follow from it, and
@@ -257,8 +268,7 @@ they are what make an interrupted run recoverable:
 - **Never infer liveness from silence.** `progress.md` is milestone-based by design
   (`references/worker.md` Step 4: append when a unit of work is *finished*, never when starting
   one), so a Worker in a single long implementation step legitimately writes nothing for an hour or
-  more. Its timestamps are self-reported and in practice are often wrong by minutes, so they cannot
-  even measure that silence reliably. Silence is not evidence of death.
+  more. Silence is not evidence of death.
 
 **How you actually learn an agent stopped: the harness tells you.** `Agent` calls in this harness
 are asynchronous and emit a task-notification carrying `completed` or `killed` when the agent
@@ -322,7 +332,8 @@ Act on the `CreatePR` decision resolved at the start (do not re-ask):
 **7 — Disarm.** When the last task in `TaskFilter` is done, `CronDelete` the watchdog before you
 report.
 
-**Blocked outcome (any step).** Set `status.md`'s first line to `BLOCKED`, **propagating the
+**Blocked outcome (any step).** Set `status.md` to `BLOCKED` — rewriting every key of the `BLOCKED`
+template, with `updated:` the stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — **propagating the
 subagent's own `reason:` whenever it wrote one** — never overwrite a reason already present with one
 of your own, they mean different things. Mint a reason yourself, from the canonical list above, only
 when the subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` are yours to
@@ -373,15 +384,17 @@ be a real artifact or a half-written guess. Say so explicitly in `orchestrator-n
 what the successor must re-do or re-verify, rather than letting the next Worker inherit a file it
 will assume is good.
 
-**Log the interruption** under `## Interruptions` in `orchestrator-notes.md` before re-dispatching:
-the phase it died in, when, what it left behind, and what the successor must re-verify. Then delete
-`dispatched.md` and delegate again, arming a fresh one for the new dispatch.
+**Log the interruption** under `## Interruptions` in `orchestrator-notes.md` before re-dispatching.
+Every entry under that heading — this death log and the second-writer record below — opens with the
+time you write it (stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now); then the phase it died in,
+what it left behind, and what the successor must re-verify. Then delete `dispatched.md` and delegate
+again, arming a fresh one for the new dispatch.
 
 **If you are wrong about the death, the log is what saves you.** An agent you wrote off can still
 surface alive — it may simply have been inside one long, silent unit of work. The moment that
 happens you have two writers on one tree, so stop *one* of them immediately and record in
-`## Interruptions` which one you stopped and which files each had touched. Prefer keeping whichever
-agent's context matches the tree as it now stands.
+`## Interruptions`, as an entry in the format above, which one you stopped and which files each had
+touched. Prefer keeping whichever agent's context matches the tree as it now stands.
 
 That entry is not bookkeeping. It is the replacement Worker's **authorization** to start against a
 dirty tree, and it must name the phase, because a Worker with a partial tree and no interruption
