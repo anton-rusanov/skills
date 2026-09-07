@@ -45,7 +45,10 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
 2. **All previous review files for this phase** — `<phase>-review-round-N.md`, prefixed with your
    phase's lowercase name (`spec-`, `plan-`, or `code-`); files with another prefix belong to
    another phase and are not your memory. This is your memory across sessions. Anything you flagged
-   before and that is still unaddressed gets escalated, not dropped.
+   before and that is still unaddressed gets escalated, not dropped. One exception: in the replace
+   state Step 2 names, `<phase>-review-round-N.md` for the round you are dispatched on is a dead
+   predecessor's unreviewed partial work, not your memory — your context is rounds 1 to N−1, and
+   you rewrite file N from scratch.
 3. **The Worker's rebuttals** — `## Review Response — Round N` sections in `plan.md` (or in the
    spec file during SPEC). Judge each on its merits; accept only genuinely sound reasoning. "We can
    address this later" and "it's out of scope" are not acceptable for correctness or security.
@@ -70,6 +73,23 @@ Such a file predates TASK-051, counts toward no phase, and the pipeline never re
 clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. to
 `.agents/sdlc/archive/<TASK-ID>/`, before re-dispatch — name that action in your report.
 
+Then decide from four facts, all read from disk: `status.md`'s first line and its `round:`; the
+count of existing `<phase>-review-round-N.md` files **for this phase** — only your phase's prefix
+counts; and, where the table asks, the mtime order of `<phase>-review-round-<round>.md` against
+`status.md`. *Newer* is strictly newer by mtime, as `test -nt` compares it
+(`test <phase>-review-round-<round>.md -nt status.md`): equal mtimes are not newer, so a tie never
+reads as "the review file is newer". Rows are tried top to bottom; the first that matches applies:
+
+| `status.md` first line | `round:` | `<phase>-review-round-<round>.md` | What it is | What you do |
+|---|---|---|---|---|
+| `AWAITING_REVIEW` | count + 1 | — | The normal handoff | Write `IN_REVIEW` with `round: count + 1` — the `N` of the file you write in Step 4 |
+| `AWAITING_REVIEW` | any other value | — (either mtime order) | The Worker miscount: `round:` equal to the count, or any other disagreement, written by the Worker | Report the state in the words "worker miscount", with the values found, and stop — no `status.md` write, no review |
+| `IN_REVIEW` | count + 1 | absent | A predecessor that died between its Step 2 and its Step 4 | Proceed exactly as from `AWAITING_REVIEW`: write `IN_REVIEW` with `round: count + 1`; no file is replaced |
+| `IN_REVIEW` | count | present and **strictly newer** than `status.md` | The **replace** state: a predecessor wrote its review and died before its verdict (or was stopped mid-verdict). Its file is unreviewed partial work | Write `IN_REVIEW` with `round: count`; at Step 4 rewrite that file in place — the same `N` — and say so in your report and in the review's `## Summary`. Your memory is rounds 1 to N−1 (Step 1.2) |
+| `IN_REVIEW` | count | `status.md` newer, or equal mtimes | A predecessor that miscounted at Step 2 — the file already existed when it started — so replacing would overwrite a legitimate round-`N` findings file. Also what a replacement leaves when it, too, dies between its Step 2 and Step 4 | Report the state in the words "round equals count, `status.md` newer" and stop without reviewing — no `status.md` write, no review — as for a phase mismatch |
+| `IN_REVIEW` | any other value | — | Arithmetic no dead predecessor produces | Report the arithmetic found and stop without reviewing |
+| anything else | — | — | Not a state you are dispatched into | Report it and stop without writing a review |
+
 ```
 IN_REVIEW
 phase: <SPEC, PLAN, or CODE>
@@ -79,7 +99,8 @@ task: <TASK-ID>
 ```
 
 The round number is the count of existing `<phase>-review-round-N.md` files **for this phase**, plus
-1 — only your phase's prefix counts. It is the `N` of the file you write in Step 4.
+1 — only your phase's prefix counts — except in the replace state, where it is the count. It is the
+`N` of the file you write in Step 4.
 
 **Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
 your review file, `handoff.md`, and on any line you add on your own initiative — is the stdout of
@@ -105,7 +126,8 @@ These sit next to this file, in `.agents/skills/sdlc/references/`:
 ## Step 4: Write the review
 
 Name it `<phase>-review-round-N.md` — `spec-review-round-N.md`, `plan-review-round-N.md`, or
-`code-review-round-N.md` — with the `N` computed in Step 2:
+`code-review-round-N.md` — with the `N` computed in Step 2. In the replace state, that file already
+exists: rewrite it in place, under the same `N`, and say so in the report and in `## Summary`:
 
 ```markdown
 # Review — Round N (SPEC, PLAN, or CODE)
