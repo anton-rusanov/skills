@@ -45,6 +45,7 @@ Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored):
 | `status.md` | Orchestrator (creates the handshake), then Worker and Reviewer | The handshake. First line is the status keyword. |
 | `plan.md` | Worker | The implementation plan; also holds the Worker's rebuttals. |
 | `progress.md` | Worker | Append-only checkpoint log. Lets a Worker killed mid-flight be replaced without redoing — or blindly trusting — its partial work. |
+| `changed-files.md` | Worker | The manifest: one row per path this task's Workers changed that still differs from `HEAD`, rewritten in full immediately before every final `status.md` write (`references/worker.md` Step 5). Read by the CODE Reviewer (the review scope), by the Orchestrator (the staging list, loop step 5) and by a Worker addressing CODE findings (its reviewed baseline). |
 | `<phase>-review-round-N.md` | Reviewer | Findings, one file per round: `spec-review-round-N.md`, `plan-review-round-N.md`, `code-review-round-N.md`. The next Reviewer session reads its own phase's files — this is how it "remembers". A file named exactly `review-round-N.md` (no phase prefix) predates TASK-051 and counts toward no phase; `worker.md` Step 2 and `reviewer.md` Step 2 stop on one, and a human clears it by moving the bare files aside (`.agents/sdlc/archive/<TASK-ID>/`). |
 | `dispatched.md` | **Orchestrator only** | The in-flight marker and delegation lock. Armed before every `Agent` call; given `agent_id:` — the handle that call returned, the only one held on the agent — the moment the call returns; given `messaged_at:` when the liveness ladder's rung 1 fires; deleted the moment that agent's completion notification arrives. Subagents never read or write it. |
 | `orchestrator-notes.md` | **Orchestrator only** | Created at loop step 1 from the template there, with five fixed headings. Binding directives, carry-forwards, the handshake creation record, the `## Interruptions` section (the death-log and second-writer entries that authorize a successor against a partial tree) and the `## Log` — only what no other artifact holds. Workers read the `## Interruptions` section; no subagent writes the file. |
@@ -200,10 +201,12 @@ after the pipeline finishes will keep waking an idle session for a week.
 For each task in `TaskFilter` (ROADMAP.md order when "all"):
 
 **1 — Find and lock the task.** Read `ROADMAP.md` and find `### [PENDING] <TASK-ID>: ...`. If it is
-not `[PENDING]`, skip it with a note. Create `.agents/sdlc/tasks/<TASK-ID>/` if missing, and create
-`orchestrator-notes.md` in it from this template, filling `## Binding directives` from the resolved
-options — a file already there (a resumed run) is kept, never overwritten. This is the one
-instruction in the pipeline that creates the file; no other role's protocol does:
+not `[PENDING]`, skip it with a note. Create `.agents/sdlc/tasks/<TASK-ID>/` if missing — and if
+`.gitignore` does not cover `.agents/sdlc/`, add the line and stage `.gitignore` in the lock commit
+below — and create `orchestrator-notes.md` in it from this template, filling `## Binding
+directives` from the resolved options — a file already there (a resumed run) is kept, never
+overwritten. This is the one instruction in the pipeline that creates the file; no other role's
+protocol does:
 
 ```
 # Orchestrator notes — <TASK-ID>
@@ -231,6 +234,24 @@ in a separate worktree, merge it to the canonical branch too. The `[IN_PROGRESS]
 they read the canonical branch, not your working tree. TASK-030 was run to completion in a
 worktree with the flip left uncommitted and went straight `[PENDING]` → `[DONE]`; for two and a
 half hours every other session saw it as free to take.
+
+*What the lock commit stages.* First `git diff --cached --quiet` in the umbrella: a non-zero exit is
+someone's staging, which `git commit` would carry — halt the lock as below, naming the output of
+`git diff --cached --name-only`, and never reset the index. Then `ROADMAP.md` under the anchor
+`<TASK-ID>:`, by a **two-case rule** decided by `grep -c -F '<TASK-ID>:'` in `HEAD` and in the working
+tree. *Existing row* — 1 in each: the flip is staged by the region rule of loop step 5, exactly as an
+approval commit stages an anchored row. *New row* — 0 in `HEAD` and 1 in the tree (an entry just added
+and not yet committed): there is no `HEAD` region, so stage every hunk of `git diff -U0 -- ROADMAP.md`
+that has **no removed lines** and whose added lines all lie inside the tree region **extended by one
+line on each side** — the blank separator the new entry brings, which the diff aligns before the
+heading when the entry is appended at end of file and after the closing `---` when it is inserted
+between entries; step 5's idiom carries the `keep` and `outside` tests for this case. Any other count
+fails the test. In both cases a hunk wholly outside the (extended) region is a sibling's and stays in
+the tree; a hunk that is neither stageable nor wholly outside — a new entry inserted directly against
+a sibling's flipped heading merges with the flip into one hunk carrying a removed line — halts the
+lock: the task is not locked, no handshake is written, and you tell the user the path and the hunk's
+`@@` range. The lock commit also stages, whole, the governing spec the entry's `Spec:` line names when
+that file is untracked, so from the first dispatch neither of the task's inputs is dirty.
 
 Committing it up front also removes the only routine reason your worktree would carry a dirty
 `ROADMAP.md`, which is what otherwise blocks a fast-forward when siblings move the branch under
@@ -451,19 +472,92 @@ the content it returned into `handoff.md` yourself, then continue.)
 Take the commit message verbatim from the `## Commit Message` section. **Stage explicit paths —
 never `git add -A`.** Concurrent sessions share this checkout, so `-A` can commit another task's
 uncommitted work as part of yours, which is both wrong and hard to unpick afterwards. Stage exactly
-the paths in the plan's `## Impact Map`, repo by repo, plus the governing spec under `spec/`:
+the path rows of `changed-files.md` — the manifest the Worker wrote (`references/worker.md` Step 5),
+never the plan's `## Impact Map` — repository by repository, one approval commit in each repository
+the rows name:
 
 ```
 git -C <repo> add <path> <path> …
 git -C <repo> commit -m "<message>"
 ```
 
-`ROADMAP.md` needs extra care because it is shared. Before staging it, read `git diff ROADMAP.md`:
-if it carries only your task's heading, stage the file; if another session's heading flip is in
-there too, stage just your hunk with `git apply --cached` and leave theirs alone.
+**The region rule** — defined here, cited from `references/worker.md` and `references/reviewer.md`.
+A path row whose note ends `(anchor: <text>)` claims a **shared file** — one other sessions may hold
+uncommitted edits in at the same time, `ROADMAP.md` first among them, whose rows are read under the
+anchor `<TASK-ID>:` whether or not they carry one. The anchor occurs in exactly one line of the file
+in `HEAD` and in the working tree (`grep -c -F` = 1 in each; any other count halts, below). *The
+task's region* starts at that line and ends before the next line whose first whitespace-delimited
+token equals the anchor line's — or, when that token is a heading marker, is a heading marker of the
+same or fewer `#` — else at end of file; compute it once in `HEAD` (`hl`…`hh`) and once in the tree
+(`tl`…`th`). A hunk `@@ -r,n +a,m @@` of `git -C <repo> diff -U0 -- <path>` — an omitted count is 1:
+`@@ -5 +5 @@` is r=5, n=1, a=5, m=1; `@@ -19,0 +20,5 @@` is n=0, m=5 — is **inside** when (n = 0 or
+r…r+n−1 lies within `hl`…`hh`) and (m = 0 or a…a+m−1 lies within `tl`…`th`); **outside** when (n = 0
+or r+n−1 < hl or r > hh) and (m = 0 or a+m−1 < tl or a > th); **straddling** otherwise. The arithmetic
+is on the `@@` line alone — no hunk body is ever read. An inside hunk is this task's and is staged; an
+outside hunk is a sibling's — its uncommitted flip on another entry is the case this rule exists for —
+and stays in the tree, unstaged, as the sweep reported it, the anchored row still delivered in full
+because it claims the region and nothing else; a straddle — two edits on adjacent lines, the only way
+a zero-context diff merges them — cannot be split mechanically and halts. One idiom does the
+selection, with the four bounds filled in:
 
-Then mark the ROADMAP heading `[DONE]` — your transition per `references/roadmap-spec.md` — and
-either amend or add a follow-up commit; either is fine, with the same explicit staging.
+```
+git -C <repo> diff -U0 -- <path> | awk -v hl=… -v hh=… -v tl=… -v th=… '
+  /^@@/ { h=1; split($2,R,","); split($3,A,","); r=substr(R[1],2)+0; n=(2 in R)?R[2]+0:1;
+          a=substr(A[1],2)+0; m=(2 in A)?A[2]+0:1;
+          keep = ((n==0)||(r>=hl && r+n-1<=hh)) && ((m==0)||(a>=tl && a+m-1<=th));
+          if (keep) printf "@@ -%d,%d +%d,%d @@\n", r, n, a-d, m; else d+=m-n; next }
+  !h || keep' | git -C <repo> apply --cached --unidiff-zero
+```
+
+The `diff --git`/`index`/`---`/`+++` header passes through, each kept hunk's body follows a header
+the awk prints itself, and `apply --cached --unidiff-zero` accepts the result. Two lines are
+load-bearing. The four `+0`: `substr()` returns a string and awk compares a string against a number
+lexically, so without them `r>=hl` reads `"932" >= "1582"` as true and a sibling's hunk at a line
+with fewer digits than the region's first is staged as the task's. The `d` line: `git apply` places
+every hunk by its postimage start `+a`, which in the full diff counts the lines of every earlier hunk,
+dropped siblings included — so `d` accumulates Σ(m − n) over the dropped hunks, each kept header is
+printed with `a-d`, and `next` keeps the original `@@` line from the body rule; without it a
+sibling's `+3` above the region lands every kept hunk three lines late, with exit 0. The same parse
+classifies: print `inside` for `keep`, `outside` for the outside test above, `straddle` otherwise.
+The lock's new-row case (step 1) is the same parse with `keep = (n==0) && (a>=tl-1 && a+m-1<=th+1)`
+and, there being no `HEAD` region, `outside` in tree numbering only:
+`(m==0 || a+m-1 < tl-1 || a > th+1)`; a hunk that is neither halts the lock. Hunk-splitting is the
+shared-checkout fallback — a dedicated worktree, where no sibling's hunk sits beside yours, removes
+the need for it.
+
+The procedure. (1) Read `changed-files.md`: path rows only — a not-delivered row is accounting, never
+staged — grouped by `<repo>`; a `ROADMAP.md` row is read under `<TASK-ID>:` whether or not it carries
+an anchor; one row per path — a second anchored row for a path already rowed halts like a failed
+anchor, since the first row's hunks in the index would shift the second's numbering. (2) **For every
+repository that will receive an approval commit in step (3) — each named by a path row, and the
+umbrella whenever any submodule is — before any commit:** first `grep -F 'approval commit <repo> '`
+the notes' `## Log` — a fixed string, since an identifier can carry a regex metacharacter — and a hit
+is a rebuilt session's earlier commit there: that repository is done, its rows already at `HEAD`; skip
+it here and in step (3), never make a second. Then `git -C <repo> diff --cached --quiet`; a non-zero
+exit is someone's staging, which `git commit` would carry into the approval commit — halt, naming the
+repository and the output of `git -C <repo> diff --cached --name-only`, and never reset the index.
+Then, for each anchored row, confirm the anchor count (1 in `HEAD`, 1 in the tree), compute both
+regions, classify every hunk and count the inside ones. Any straddle, failed anchor count, non-empty
+index, second row for a path, or anchored row with **zero** inside hunks — the row claims a change the
+region does not hold, and a header-only patch makes `git apply` exit 128 — means no approval commit in
+any repository: set `BLOCKED`, reason `DIRTY_WORKING_TREE`, naming the repository, the path and the
+hunk's `@@` range (or "no hunk inside the region"), and stop. Selection for every repository first;
+commits only after. (3) Commit in order — a repository after every repository whose identifier lies
+under its path, so submodules before the umbrella — skipping the repositories step (2) found already
+committed. Stage each unanchored row whole (`git -C <repo> add -- <path>`, deletions included), pipe
+each anchored row through the idiom, and in the umbrella
+`git add -- <submodule identifier>` for every submodule that received an approval commit in this step
+— the gitlink, by this rule alone and never from a row; an umbrella with no rows still commits when a
+submodule did, carrying the gitlink alone. Commit, then append to `## Log` one line containing
+`approval commit <repo> <sha>`, `<sha>` the output of `git -C <repo> rev-parse HEAD`. (4) The `[DONE]`
+flip, below. (5) Copy the sweep's reported list — the `unaccounted:` line of `handoff.md`
+`## Review Notes` — into one `## Log` line; those paths stay in the tree, uncommitted.
+
+Then mark the ROADMAP heading `[DONE]` — your transition per `references/roadmap-spec.md` — always
+as a **follow-up** commit, never an amend, staged by the region rule under `<TASK-ID>:` (the
+existing-row case), so the approval commit's path set stays the manifest's and nothing else. A
+straddle here, with the approval commits already made, leaves the flip unstaged and the heading
+`[IN_PROGRESS]`: report it to the user with the `@@` range; it does not block the run.
 
 **6 — Integrate.** Commit on the project's **canonical branch** — never invent a per-task
 `feature/<task>` or `sdlc/<TASK-ID>` branch. If that canonical branch is `master` (a solo project
@@ -505,7 +599,8 @@ disk, in this order:
    `## Interruptions` section. Read it first; it is the only place earlier sessions' decisions
    survive.
 2. **`dispatched.md`** — present or absent; then **`status.md`** for the phase and round.
-3. **`git status --porcelain`** in the umbrella and in each repo the plan's `## Impact Map` names —
+3. **`git status --porcelain`** in the umbrella and in each repo the plan's `## Impact Map` or the
+   manifest names —
    the repos your dead subagent could have touched. Changes elsewhere are a concurrent session's,
    not your casualty's; do not attribute them to it and do not act on them.
 
@@ -531,7 +626,7 @@ would resume it beside the kept agent.
 | 3 | A `completed` or `failed` notification whose result text contains `Agent terminated early due to an API error` | A quota or session-limit kill: the agent is resumable from its transcript. The text, never the status field, is the discriminator — the identical failure reports `completed` on one path and `failed` on the other | Rung 1 on the observation: `SendMessage(agent_id)` with the liveness message, before anything destructive. `dispatched.md` stays — the dispatch is still outstanding — and, after the send has returned, records `messaged_at:`; the resumed agent's eventual notification is classified by this table |
 | 4 | No notification, `dispatched.md` present, and this session armed it | You have not received its completion notification; the liveness ladder decides whether to ask | The ladder, on elapsed time from the field it names. Never dispatch alongside it: message, and failing that, stop |
 | 5 | `dispatched.md` present, and this session did not arm it (a fresh session — the run died with its Orchestrator) | The subagent is alive under a harness that outlived the session, or it died with the process; the handle decides, before the tree is touched | `SendMessage(agent_id)` with the liveness message. A result that resumes or delivers: wait as for any outstanding dispatch, with the ladder measured from the `messaged_at:` recorded after that send. A result reporting no such agent — or a file with no `agent_id:` — is the process-death witness, and only then: assess the tree (below), write the death-log entry, delete `dispatched.md`, re-dispatch the same action |
-| 6 | No `dispatched.md`, and **none** of `progress.md`, `plan.md`, `<phase>-review-round-N.md`, `handoff.md` exists | You wrote the handshake but the task's first dispatch was never made — no subagent has run | Make that first dispatch, with the role and phase the handshake names. It spends no round |
+| 6 | No `dispatched.md`, and **none** of `progress.md`, `changed-files.md`, `plan.md`, `<phase>-review-round-N.md`, `handoff.md` exists | You wrote the handshake but the task's first dispatch was never made — no subagent has run | Make that first dispatch, with the role and phase the handshake names. It spends no round |
 | 7 | No `dispatched.md`, and **any** of those artifacts exists | A subagent has run and finished | Continue the round loop from `status.md` |
 
 Every notification that is neither `killed` nor carries the API-error text is a normal completion
@@ -559,7 +654,7 @@ followed by ``<stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited
 write it; then its kind and fields. In the block below, `<opener>` stands for that marker-plus-placeholder — a template by reference, not a field:
 
 ```
-- <opener> death — dispatch: role `<role>`, action `<action>`, phase `<phase>`, round `<round>`, agent_id `<agent_id>`, dispatched_at `<dispatched_at>`[, messaged_at `<messaged_at>`] (quoted from dispatched.md before deleting it); left behind: <files, from progress.md and the tree>; re-verify: <what the successor must not trust>
+- <opener> death — dispatch: role `<role>`, action `<action>`, phase `<phase>`, round `<round>`, agent_id `<agent_id>`, dispatched_at `<dispatched_at>`[, messaged_at `<messaged_at>`] (quoted from dispatched.md before deleting it); left behind: <files, from progress.md and the tree and `changed-files.md`>; re-verify: <what the successor must not trust>
 - <opener> second writer — stopped `<agent_id>` (touched: <files>); kept `<agent_id>` (touched: <files>)
 ```
 

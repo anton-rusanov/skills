@@ -73,8 +73,11 @@ Then work through every dimension.
   acceptance criterion and every explicitly promised test against the diff. A committed test that is
   missing is a **Critical** finding — block on it even if the Worker argues the behavior is covered
   by composing separately-tested pieces.
+- **Did the implementation deliver every Impact Map row?** A row whose `<repo>:<path>` has neither a
+  path row nor a not-delivered row in `changed-files.md` is a promised path never delivered —
+  **Critical**, by the same rule; one with a not-delivered row is judged on its reason.
 - If the change affects structure, an API contract, configuration, or documented behavior, are the
-  docs updated? Check the diff against the doc files in the plan's Impact Map. `README.md` is a hub
+  docs updated? Check the manifest against the doc rows of the plan's Impact Map. `README.md` is a hub
   linking deeper docs — verify the file that *owns* the affected topic was updated, not just the
   README. Shipping a behavioral change with stale docs is a finding, not an observation.
 

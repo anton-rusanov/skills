@@ -55,15 +55,27 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
 4. **Phase-specific material**:
    - `SPEC` → the spec file under `spec/` that the task references, plus the ROADMAP task it serves.
    - `PLAN` → `plan.md` only; no code exists yet.
-   - `CODE` → the paths in the plan's `## Impact Map`, and only those: per repo,
-     `git -C <repo> diff --stat -- <paths>` for the shape, then `git -C <repo> diff -- <paths>`
-     read line by line. Scoping matters because concurrent sessions share this checkout — an
-     unscoped `git diff` can pull in another task's work and you would review it as this Worker's.
+   - `CODE` → the path rows of `changed-files.md`, the Worker's manifest, and only those: per
+     repository, `git -C <repo> diff --stat -- <paths>` for the shape, then
+     `git -C <repo> diff -- <paths>` read line by line; for a row ending `(anchor: <text>)`,
+     `git -C <repo> diff -U0 -- <path>` and only the hunks inside the task's region — the region rule
+     of `SKILL.md` loop step 5; zero context, because a sibling's nearby hunk merges into the task's
+     under the default three — with hunks outside it reported like paths with no row, below. Scoping
+     matters because concurrent sessions share this checkout — an unscoped `git diff` can pull in
+     another task's work and you would review it as this Worker's.
 
-     Then run `git status --porcelain` in each Impact Map repo and list anything changed that the
-     map does not declare. **Do not review it and do not assume it is the Worker's.** Report each
-     one as an unaccounted change so the Orchestrator can establish whose it is. If it turns out to
-     be this Worker's, undeclared, that is scope creep and it blocks.
+     Then the sweep: `git status --porcelain` in the umbrella and in every repository the plan's
+     `## Impact Map` or the manifest names, gitlinks (mode-`160000` entries — an umbrella's
+     ` M <submodule>` line) dropped from each listing first. Each path it lists that has no path row
+     is one line under `### Observations`, `- unaccounted: <repo>: <path>` — its diff not read, no
+     owner named, never staged; the report does not by itself change the verdict. One attribution,
+     from the artifacts alone and never on a gitlink: a reported `<path>` string that occurs in a
+     `progress.md` entry led by `CODE` (entries lead with their phase; SPEC and PLAN entries name
+     files the Worker read, not code it wrote) is reported as *the manifest omits a path the
+     Worker's own log names* — **Critical**, answered by adding the row or by showing the entry
+     recorded an observation, not an edit. On approval, copy the `unaccounted:` lines into
+     `handoff.md` `## Review Notes` (one line, `none` when there are none) — the Orchestrator logs
+     the list from there.
 
 ## Step 2: Set status
 
@@ -203,12 +215,12 @@ For `CODE`, write `handoff.md`:
 
 ## Verification
 <What you ran to prove the change works and the outcome — the full test suites for each
-affected module and `/verify`, e.g. "backend ./gradlew test: pass; frontend npm test: pass;
-/verify (e2e): 5 passed". This must show a green `/verify`; the Orchestrator will not commit
-without it.>
+affected module and `/verify`, e.g. "<module> <test command>: pass; /verify (e2e): 5 passed". This
+must show a green `/verify`; the Orchestrator will not commit without it.>
 
 ## Review Notes
-<Any observations for the maintainer, including accepted tradeoffs>
+<Any observations for the maintainer, including accepted tradeoffs; the sweep's `unaccounted:` lines
+on one line, or `none`>
 ```
 
 The commit message follows Conventional Commits and is a **condensed** version of the summary —

@@ -104,19 +104,22 @@ cannot answer one, the plan is not ready.
 <For each acceptance criterion: which part of the approach satisfies it>
 
 ## Impact Map
-| Repo       | Target File           | Change Type | Dependencies | Breaking Changes |
-|------------|-----------------------|-------------|--------------|------------------|
-| backend    | Foo.kt                | MODIFY      | Bar.kt       | None             |
-| backend    | Baz.kt                | NEW         | None         | New env var      |
-| (umbrella) | docs/CONFIGURATION.md | MODIFY      | None         | None             |
+| Repo           | Target File           | Change Type | Dependencies | Breaking Changes |
+|----------------|-----------------------|-------------|--------------|------------------|
+| .              | src/pricing/Quote.kt  | MODIFY      | Money.kt     | None             |
+| .              | src/pricing/Fees.kt   | NEW         | None         | New env var      |
+| .              | docs/CONFIGURATION.md | MODIFY      | None         | None             |
+| .agents/skills | sdlc/SKILL.md         | MODIFY      | None         | None             |
 
-The Impact Map is this task's **declared scope**, not documentation. Concurrent sessions share this
-checkout, and three later steps read this table to stay out of each other's way: the CODE Worker
-checks the working tree only in the repos it names, the Reviewer reviews only the paths it names,
-and the Orchestrator stages exactly those paths at commit time. Name the repo for every row —
-`backend`, `frontend`, `mls-integration`, or `(umbrella)`. A file the CODE Worker ends up touching
-that is not listed is either a missed dependency or scope creep; it gets added to the map with a
-reason, in the same session, never silently.
+The Impact Map is this task's **declared scope** — the completeness checklist, frozen at PLAN
+approval: the CODE Worker never edits it, and by CODE approval every row's `<repo>:<path>` must have
+either a path row or a `not delivered:` row in `changed-files.md`, the manifest the Worker writes at
+`worker.md` Step 5. The manifest, not the map, is the review scope and the staging list; the map is
+what the CODE Reviewer holds the manifest against, and a row with neither kind of manifest row is a
+Critical finding. The CODE Worker's pre-flight still takes its repositories from the map. `Repo` is a
+repository identifier — its path from the umbrella root, `.` for the umbrella itself, usable verbatim
+as `git -C <repo>` — and `Target File` is relative to that repository. A submodule appears only as
+rows under its own identifier; a gitlink (the umbrella's mode-`160000` entry for it) is never a row.
 
 ## Test Plan
 <For each acceptance criterion: what test covers it>

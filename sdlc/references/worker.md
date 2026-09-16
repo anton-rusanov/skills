@@ -18,62 +18,47 @@ decided goes in writing, into the artifacts.
 
 ## Step 0: Pre-flight
 
-1. **`.agents/sdlc/` must be gitignored.** If `.gitignore` doesn't cover it, add it. SDLC artifacts
-   must never show up in `git status` or get committed with the code.
-2. **Working tree.** Concurrent sessions share this checkout and independent work is *expected* to
-   run in parallel — someone else may be writing a spec, planning, or implementing a different
-   module right now. So check only what your phase can actually collide with, and never block on,
-   or comment on, changes outside that scope: you cannot tell whose they are.
+1. **Working tree.** Concurrent sessions share this checkout and independent work is *expected* to
+   run in parallel, so check only what your phase can collide with:
 
    | Your phase | What you check |
    |---|---|
    | `SPEC` | The governing spec file under `spec/`. Nothing else, in any repo. |
    | `PLAN` | Nothing. `plan.md` is gitignored and you write no code. |
-   | `CODE` | `git status --porcelain` in each repo named in the plan's `## Impact Map`, plus the paths it names in the umbrella. Not the repos you will not touch. |
+   | `CODE` | `git status --porcelain` in each repository the plan's `## Impact Map` names, gitlinks dropped first (an umbrella's ` M <submodule>` line is that submodule's state, read there — a dirty gitlink alone never blocks); for `.`, the umbrella, over the map's `.` paths plus the manifest's `.` path rows, never the whole tree. |
 
-   Only CODE needs exclusivity, and only over the repos in its Impact Map. Two sessions may be in
-   SPEC or PLAN simultaneously, even on the same module. If a repo you need is already dirty with
-   work that is not yours, another session is implementing there → `BLOCKED`, reason
-   `DIRTY_WORKING_TREE`, and name the repo so the Orchestrator can sequence the two tasks.
+   Only CODE needs exclusivity, and only over the repositories in its Impact Map: a repository you
+   need that is dirty with work that is not yours is another session's → `BLOCKED`, reason
+   `DIRTY_WORKING_TREE`, naming the repository, stop via Step 5. In a single-repository project every
+   repository is `.`, so this check is the map's `.` paths plus the manifest's `.` rows and nothing
+   wider, and the legitimacy list below carries the weight. A hunk outside your task's `ROADMAP.md`
+   region is a sibling's heading flip, never yours to block on.
 
-   `ROADMAP.md` is shared: it can hold another session's `[IN_PROGRESS]` flip alongside yours. Never
-   block on that.
-
-   Then, within your scope: a dirty tree is debris unless your **action** explains it — you cannot
-   tell which by reading the diff.
-
-   Legitimate in every phase, and nothing else is:
-   - the Orchestrator's `[IN_PROGRESS]` flip on the task's `ROADMAP.md` heading;
-   - uncommitted edits to the **governing spec** under `spec/`. The SPEC phase writes them and
-     leaves them unsubmitted by design, and they stay uncommitted through PLAN and CODE until the
-     Orchestrator commits them with the code. Other specs under `spec/` are not yours — another
-     session may be drafting one.
-
-   Source changes on top of those depend on your action:
+   Within that scope, a dirty path is debris unless your **action** explains it — you cannot tell
+   which by reading the diff. Legitimate in every phase, and nothing else is: your task's own
+   `ROADMAP.md` region and the governing spec its `Spec:` line names, in whatever state they stand —
+   flipped, newly added, untracked, or carrying the SPEC Worker's edits; other specs under `spec/` are
+   not yours. On top of those:
 
    | Your action | Source changes allowed |
    |---|---|
    | "Address spec review findings" | None. |
    | "Create a plan" | None. |
    | "Implement the approved plan" | None — unless you are reviving a killed predecessor (below). |
-   | "Address review findings" | In CODE, the previous round's changes: that is the reviewed baseline you are editing. In SPEC and PLAN, none. |
+   | "Address review findings" | In CODE, the reviewed baseline: the manifest's path rows plus every `- unaccounted: <repo>: <path>` line of the highest-`N` `code-review-round-N.md` — read it for that list before you classify porcelain; the review is what asks you to row or explain those paths. In SPEC and PLAN, none. |
 
    **Reviving a killed predecessor** is the only thing that licenses partial, unreviewed source
    changes on a first dispatch, and it takes positive evidence — an `## Interruptions` entry in
-   `orchestrator-notes.md` naming your phase. No entry, no revival: assume debris and block. Your
-   own judgement that "a previous session probably died here" is not evidence; the Orchestrator
-   writes that entry precisely so you never have to guess.
+   `orchestrator-notes.md` naming your phase. No entry, no revival: your own judgement that a
+   session probably died here is not evidence. With an entry, reconcile the tree against
+   `progress.md` before you touch anything — what they account for is yours to continue; anything
+   else has unknown provenance: re-verify it from scratch or set `BLOCKED` via Step 5 and stop.
+   **Never delete or revert it**: an unexpected file may be a parallel session's uncommitted work,
+   which cannot be undone, while stopping costs one round-trip.
 
-   With an entry, reconcile the tr ee against `progress.md` before you touch anything. What the
-   entry and `progress.md` account for is yours to continue. Anything else has unknown provenance:
-   re-verify it from scratch, and if you cannot, set `BLOCKED` and stop. Never build on it — and
-   **never delete or revert it.** An unexpected file may belong to a parallel session working in
-   this same checkout; destroying someone else's uncommitted work cannot be undone, while stopping
-   costs one round-trip.
-
-   Anything the rules above do not explain is debris from an earlier cycle → set status `BLOCKED`,
-   reason `DIRTY_WORKING_TREE`, stop. Do not widen the list to fit what you found.
-3. **Read project context.** Start at `README.md` — it is a hub that maps the project and links the
+   Anything the rules above do not explain is debris from an earlier cycle → `BLOCKED`, reason
+   `DIRTY_WORKING_TREE`, stop via Step 5. Do not widen the list to fit what you found.
+2. **Read project context.** Start at `README.md` — it is a hub that maps the project and links the
    deeper docs; most detail lives in those linked files, not the README. Open the ones your task
    touches and extract:
    - **Stack & commands** — language/framework/runtime; how to build; how to run each affected
@@ -87,7 +72,7 @@ decided goes in writing, into the artifacts.
    - **Configuration** — how env vars are loaded and defaulted; is there a central config object?
    - **Logging & observability** — library, tag conventions, which level means what.
    - **Code style** — linter/formatter config or a named style rulebook.
-4. **Read project rules.** `CLAUDE.md`, `GEMINI.md`, `.agents/rules.md`, or similar. If a
+3. **Read project rules.** `CLAUDE.md`, `GEMINI.md`, `.agents/rules.md`, or similar. If a
    `dev-flow.md` (or equivalent) defines the project's workflow, you must follow it when
    implementing.
 
@@ -107,7 +92,8 @@ Then record, before anything else:
   does not authorize refactoring the service layer. Surprises fail reviews.
 - **Context pointers** — related files, APIs, prior decisions. This is your surgical reading list.
 - **Dependencies** — look for "Depends on:" / "Prerequisite:". Every one must be `[DONE]` in the
-  ROADMAP; if not, set `BLOCKED`, reason `DEPENDENCY_NOT_MET`, and stop. Do not plan or implement.
+  ROADMAP; if not, set `BLOCKED`, reason `DEPENDENCY_NOT_MET`, and stop via Step 5. Do not plan or
+  implement.
   Every reason you emit comes from the canonical block-reason list in `SKILL.md`; that list is
   closed, and this file does not restate it.
 
@@ -141,8 +127,9 @@ task: <TASK-ID>
 ```
 
 When you block instead — Step 0's dirty tree, Step 1's unmet dependency, or any other stop this
-protocol tells you to record — write the same five keys with `BLOCKED` on the first line and a
-sixth `reason:` key, drawn from the canonical block-reason list in `SKILL.md`:
+protocol tells you to record — go through Step 5: the manifest first, then this template — the same
+five keys with `BLOCKED` on the first line and a sixth `reason:` key, drawn from the canonical
+block-reason list in `SKILL.md`:
 
 ```
 BLOCKED
@@ -189,9 +176,9 @@ migration validated, a suite green. Not when you are about to start one. Lead ev
 phase:
 
 ```
-- 2026-04-27T21:52:00Z — CODE step 3/9 done: added listing_comps migration; flywayValidate green.
+- 2026-04-27T21:52:00Z — CODE step 3/9 done: added the new table's migration; migration validation green.
 - 2026-04-27T22:04:00Z — CODE step 4/9 done: rebuild() captures the instant before the index read.
-- 2026-04-27T22:09:00Z — CODE: wrote wire/client-detail-with-comps.json. WRITTEN, UNVERIFIED — successor must re-capture it from a real run before touching production code.
+- 2026-04-27T22:09:00Z — CODE: wrote the recorded-response fixture for the detail endpoint. WRITTEN, UNVERIFIED — successor must re-capture it from a real run before touching production code.
 ```
 
 **Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
@@ -217,6 +204,49 @@ This file exists for recovery. It is not for the Reviewer and does not replace `
 written responses to findings.
 
 ## Step 5: Update status — your LAST action
+
+**The manifest, first.** The write immediately before your final `status.md` write — on every
+dispatch, in every phase, whether you end `AWAITING_REVIEW` or `BLOCKED` — is `changed-files.md` in
+the task directory: the one source of what this task changed, read by the CODE Reviewer as its
+scope, by the Orchestrator as its staging list, and by a Worker addressing CODE findings as its
+baseline. Rewrite it in full, never append; a file with zero rows is valid. Every non-empty line is
+one of two rows — copy these shapes; the separator is ` — ` (U+2014 EM DASH, never `-` or `--`):
+
+    - <repo>: <path> — <one clause: what changed there>
+    - not delivered: <repo>: <path> — <why this Impact Map row was not delivered>
+
+`<repo>` is the repository's path from the umbrella root — `.` for the umbrella itself — usable
+verbatim as `git -C <repo>`; `<path>` is relative to that repository and contains no space. A gitlink
+(the umbrella's mode-`160000` entry for a submodule) is never a row: a submodule's files are rows
+under its own `<repo>`. A path row exists for every path this task's Workers changed, in any phase,
+that differs from that repository's `HEAD` now — and for no other: a path returned to `HEAD` has no
+row, a deleted path is a row, a rename is two (the deletion and the addition), an ignored path is
+never one — `git add` refuses it, and the task directory is such a path. Carry forward every row an
+earlier phase
+wrote whose path is still dirty — the PLAN Worker, which changes no tracked path, rewrites the file
+with exactly those. A killed predecessor's manifest is stale by construction: predecessor work,
+re-verified like anything `progress.md` does not mention, then rewritten. A blocked Worker's rows are
+whatever this rule yields at that moment — the dirty paths that blocked it are not its own and get
+none. No row carries a timestamp.
+
+A row for a **shared file** — one other sessions may hold uncommitted edits in at the same time —
+ends its note with `(anchor: <text>)`: `<text>` contains no `)`, occurs in exactly one line of the
+file in `HEAD` and in the working tree, and that line begins the task's region as the region rule in
+`SKILL.md` loop step 5 defines it; only the region is staged and reviewed, so a sibling's hunk
+elsewhere in the file is never yours. `ROADMAP.md`'s anchor is fixed by rule — `<TASK-ID>:`, which
+survives the marker flip — write it, and know the row is read under it even if you forget. A row
+without an anchor claims the whole file. A two-repository example, with the mistake it must not
+make:
+
+    - .: ROADMAP.md — acceptance criteria rewritten in SPEC (anchor: TASK-012:)
+    - .agents/skills: sdlc/SKILL.md — step 5 stages from the manifest
+    - .: .agents/skills/sdlc/SKILL.md — WRONG: an umbrella-relative path for a submodule file has empty porcelain and halts the run
+
+**Self-check, before the `status.md` write:** (1)
+`grep -v -E '^- [^ ]+: [^ ]+ — .+$|^- not delivered: [^ ]+: [^ ]+ — .+$|^$' changed-files.md`
+prints nothing; (2) for every path row, `git -C <repo> status --porcelain -- <path>` is non-empty.
+The second is what catches the mis-rowed submodule path above; a path that fails it is not dirty and
+gets no row.
 
 The Orchestrator reads `status.md` the moment your session ends; it is your completion signal.
 

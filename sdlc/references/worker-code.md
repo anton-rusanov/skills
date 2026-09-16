@@ -71,10 +71,10 @@ If the change altered structure, logic, an API contract, configuration, or docum
 update the docs **in the same diff** — they go through review with the code. You are the right
 agent for it: you have the whole change in context, and nothing downstream does.
 
-- Update the files listed in your Impact Map. `README.md` is a hub linking deeper docs — edit the
-  file that owns the topic (configuration reference for a new env var, architecture for a
-  structural change, conventions for a new pattern), and the README itself only if its summary
-  changed.
+- Every doc row of the Impact Map ends with a path row or a not-delivered row in `changed-files.md`.
+  `README.md` is a hub linking deeper docs — edit the file that owns the topic (configuration
+  reference for a new env var, architecture for a structural change, conventions for a new
+  pattern), and the README itself only if its summary changed.
 - For consequential decisions only, add a brief rationale linking the governing spec (e.g.
   `[rationale](spec/spec-20260525-xyz.md)`) so it can be revisited later. Don't annotate routine
   changes.
@@ -105,8 +105,11 @@ agree.
 - [ ] All tests pass for **every** affected module — zero failures — and `/verify` is green.
 - [ ] No lint errors or warnings.
 - [ ] Changes are visible in `git diff` (do NOT `git add` or `git commit`).
-- [ ] `plan.md` reflects what was actually implemented (update it if the plan drifted).
-- [ ] Every doc file in the Impact Map is updated in the diff, or its omission is justified.
+- [ ] `plan.md` reflects what was actually implemented (update it if the plan drifted) — the Impact
+      Map excepted: it is frozen at PLAN approval, and a non-delivery is a not-delivered row in
+      `changed-files.md`.
+- [ ] Every doc row of the Impact Map has a path row or a not-delivered row in `changed-files.md`;
+      the omission's reason is that row's note.
 - [ ] Every finding from every review round is fixed or rebutted in `plan.md`.
 - [ ] Every acceptance criterion is demonstrably implemented — trace each one to the code.
 - [ ] Every error path has explicit handling; no unprotected races in async/concurrent code.
