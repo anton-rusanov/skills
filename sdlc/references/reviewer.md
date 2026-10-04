@@ -47,9 +47,11 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    template in `SKILL.md` carries it. The dispatched phase governs: if `status.md` names a different
    one, report the mismatch and stop without reviewing. A `dispatched.md` beside it is the
    Orchestrator's in-flight marker and lock — **not yours**: never read, write, or delete it.
-5. **Read the task in `ROADMAP.md`** — full description, acceptance criteria, constraints. This is
-   your source of truth for what the task should accomplish; `plan.md` is only the Worker's
-   *interpretation* of it, and interpretations can be wrong.
+5. **Read the task in `ROADMAP.md`** — full description, acceptance criteria, constraints. On a
+   spec-governed task — its region holds a line matching `^\*\*Spec:\*\*` (`roadmap-spec.md`) — the
+   row and the spec it names bind together, and neither alone is the measure of what the task should
+   accomplish; Step 1.4 says what you read of the spec. `plan.md` is only the Worker's
+   *interpretation* of them, and interpretations can be wrong.
 6. **`MaxRounds`** — read it from your dispatch prompt. The Reviewer prompt template in `SKILL.md`
    carries the line "`MaxRounds` for this run is <N>", and that line is the only place the cap
    reaches you. If your prompt has no such line, report that the dispatch prompt lacks the
@@ -76,7 +78,7 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    of the observation channel: read it as the Worker's observations, not as rebuttals.
 4. **Phase-specific material**:
    - `SPEC` → the spec file under `spec/` that the task references, plus the ROADMAP task it serves.
-   - `PLAN` → `plan.md` only; no code exists yet.
+   - `PLAN` → `plan.md`; no code exists yet.
    - `CODE` → the path rows of `changed-files.md`, the Worker's manifest, and only those: per
      repository, `git -C <repo> diff --stat -- <paths>` for the shape, then
      `git -C <repo> diff -- <paths>` read line by line; for a row ending `(anchor: <text>)`,
@@ -101,6 +103,12 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
      `handoff.md` `## Review Notes` (one line, `none` when there are none) — the Orchestrator logs
      the list from there.
 
+   On a spec-governed task, PLAN and CODE also read the spec's body plus this task's own
+   `## Spec Review Response — <TASK-ID>, …` sections (with any `## Ratified Decisions — <TASK-ID>`),
+   as the SPEC Reviewer already does. Where the row and the spec cannot both be satisfied, a SPEC
+   Reviewer files a finding; a PLAN or CODE Reviewer blocks `NEEDS_HUMAN_DECISION`, because no Worker
+   in those phases edits the spec.
+
 ## Step 2: Set status
 
 Before writing `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
@@ -121,7 +129,7 @@ reads as "the review file is newer". Rows are tried top to bottom; the first tha
 | `AWAITING_REVIEW` | count + 1 | — | The normal handoff | Write `IN_REVIEW` with `round: count + 1` — the `N` of the file you write in Step 4 |
 | `AWAITING_REVIEW` | any other value | — (either mtime order) | The Worker miscount: `round:` equal to the count, or any other disagreement, written by the Worker | Report the state in the words "worker miscount", with the values found, and stop — no `status.md` write, no review |
 | `IN_REVIEW` | count + 1 | absent | A predecessor that died between its Step 2 and its Step 4 | Proceed exactly as from `AWAITING_REVIEW`: write `IN_REVIEW` with `round: count + 1`; no file is replaced |
-| `IN_REVIEW` | count | present and **strictly newer** than `status.md` | The **replace** state: a predecessor wrote its review and died before its verdict (or was stopped mid-verdict). Its file is unreviewed partial work | Write `IN_REVIEW` with `round: count`; at Step 4 rewrite that file in place — the same `N` — and say so in your report and in the review's `## Summary`. Your memory is rounds 1 to N−1 (Step 1.2) |
+| `IN_REVIEW` | count | present and **strictly newer** than `status.md` | The **replace** state: a predecessor wrote its review and died before its verdict (or was stopped mid-verdict). Its file is unreviewed partial work — and in SPEC, so may be a transcription it began in the spec | In SPEC, first remove from the spec the subsection whose heading is the whole line `^### Assumptions [(]<TASK-ID> only[)] — transcribed from spec-review-round-<N>$` for this `N`, over its extent in `spec-template.md`, then the `## Ratified Decisions — <TASK-ID>` heading if that extent rule leaves it empty. Then write `IN_REVIEW` with `round: count`; at Step 4 rewrite that file in place — the same `N` — and say so in your report and in the review's `## Summary`. Your memory is rounds 1 to N−1 (Step 1.2) |
 | `IN_REVIEW` | count | `status.md` newer, or equal mtimes | A predecessor that miscounted at Step 2 — the file already existed when it started — so replacing would overwrite a legitimate round-`N` findings file. Also what a replacement leaves when it, too, dies between its Step 2 and Step 4 | Report the state in the words "round equals count, `status.md` newer" and stop without reviewing — no `status.md` write, no review — as for a phase mismatch |
 | `IN_REVIEW` | any other value | — | Arithmetic no dead predecessor produces | Report the arithmetic found and stop without reviewing |
 | anything else | — | — | Not a state you are dispatched into | Report it and stop without writing a review |
@@ -191,6 +199,9 @@ exists: rewrite it in place, under the same `N`, and say so in the report and in
 
 - The caching strategy works for now but won't scale past ~10k entries. Worth revisiting if the dataset grows.
 
+<SPEC only: `## Open Decisions (human input required)` and `## Assumed Decisions`, both always
+present, in the shapes `review-spec.md` (*Both sets, every round*) gives.>
+
 ## Verification
 <CODE: every command you ran — each affected module's test suites and `/verify` — with its outcome,
 e.g. "<module> <test command>: pass; /verify (e2e): 5 passed".
@@ -225,6 +236,11 @@ All critical findings resolved (or none were worth blocking on), recommendations
 acceptably rebutted, and the artifact is production-worthy for its phase: a `SPEC` is unambiguous,
 consistent, complete, and verifiable; a `PLAN` is sound; `CODE` is correct, secure, readable, and
 scoped. Do not approve because it reads fine — you must have actively hunted for problems.
+
+A `SPEC` review with a non-empty `## Open Decisions` is never APPROVED. Its `## Assumed Decisions`
+never stops an approval, at round `MaxRounds` as at any other: an approving SPEC review with decided
+rows transcribes them into the spec (`review-spec.md`, *Transcription on approval*) after the review
+file is written and before `status.md` reads `DONE`.
 
 On approval, `handoff.md` is written **only for `phase: CODE`** — that is the single point where the
 task is actually complete. Approving `SPEC` or `PLAN` just advances the pipeline:
@@ -282,15 +298,18 @@ task: <TASK-ID>
 ```
 
 ### NEEDS_FIXES → status `NEEDS_FIXES`
-Critical findings must be addressed before this can ship. If this round equals `MaxRounds`, the next
+Critical findings must be addressed before this can ship — or, in `SPEC`, a non-empty
+`## Open Decisions` must reach the user and then a Worker. If this round equals `MaxRounds`, the next
 round would exceed the cap — set `BLOCKED` instead. Same `status.md` shape, first line
 `NEEDS_FIXES`.
 
 ### BLOCKED → status `BLOCKED`
 Use when: the round equal to `MaxRounds` still has critical findings (Worker and Reviewer can't
-converge); the task fundamentally can't proceed (missing requirements, architectural dead end,
-irreconcilable disagreement); or `phase: SPEC` needs more than 5 genuine product decisions
-(`SPEC_TOO_AMBIGUOUS` — too vague to automate, the human should reshape the spec).
+converge) — `MAX_ROUNDS_EXCEEDED`; the round equal to `MaxRounds`, in `SPEC`, has no critical finding
+but a non-empty `## Open Decisions` — `NEEDS_HUMAN_DECISION`, with those rows as the decision needed;
+the task fundamentally can't proceed (missing requirements, architectural dead end, irreconcilable
+disagreement); or, in `SPEC`, the escape of `review-spec.md`'s *Asked or decided* fired
+(`SPEC_TOO_AMBIGUOUS` — the human should reshape the spec).
 
 Write `handoff.md` — your block explanation, the one the Orchestrator quotes to the user and copies
 into the run digest. `plan.md` is not copied; it stays where it is:
@@ -299,7 +318,8 @@ into the run digest. `plan.md` is not copied; it stays where it is:
 # Task Handoff: <TASK-ID> (BLOCKED)
 
 ## Decision Needed
-<What the human must decide or clear, with the options — and the disagreement behind it, if any>
+<What the human must decide or clear, with the options — and the disagreement behind it, if any.
+In SPEC, every row of this review's `## Open Decisions`.>
 
 ## Unresolved Findings
 <Each open finding of this round, by number, one line each>
@@ -326,7 +346,8 @@ ends; it is your completion signal.
 
 ## What NOT to do
 
-- **Don't implement fixes yourself.** You identify problems; the Worker fixes them.
+- **Don't implement fixes yourself.** You identify problems; the Worker fixes them. The one spec text
+  you write is an approving SPEC review's transcription of its own `## Assumed Decisions`.
 - **Don't commit.** The Orchestrator handles commits.
 - **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
 - **Don't approve because it's the last round (`MaxRounds`).** If critical issues remain, BLOCK —

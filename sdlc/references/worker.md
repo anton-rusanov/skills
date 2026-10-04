@@ -40,7 +40,7 @@ never blocks.
 
    Within that scope, a dirty path is debris unless your **action** explains it — you cannot tell
    which by reading the diff. Legitimate in every phase, and nothing else is: your task's own
-   `ROADMAP.md` region and the governing spec its `Spec:` line names, in whatever state they stand —
+   `ROADMAP.md` region and the governing spec its `**Spec:**` field names, in whatever state they stand —
    flipped, newly added, untracked, or carrying the SPEC Worker's edits; other specs under `spec/` are
    not yours. On top of those:
 
@@ -277,10 +277,15 @@ verbatim as `git -C <repo>`; `<path>` is relative to that repository and contain
 under its own `<repo>`. A path row exists for every path this task's Workers changed, in any phase,
 that differs from that repository's `HEAD` now — and for no other: a path returned to `HEAD` has no
 row, a deleted path is a row, a rename is two (the deletion and the addition), an ignored path is
-never one — `git add` refuses it, and the task directory is such a path. Carry forward every row an
+never one — `git add` refuses it, and the task directory is such a path. One path a Reviewer
+changed is rowed too: the governing spec, when this task's approving SPEC Reviewer transcribed its
+decided calls into it (`review-spec.md`) — witnessed by a line matching the whole line
+`^### Assumptions [(]<TASK-ID> only[)] — transcribed from spec-review-round-[0-9][0-9]*$` with the file
+dirty; the PLAN Worker, which writes the manifest next, rows it. Carry forward every row an
 earlier phase
 wrote whose path is still dirty — the PLAN Worker, which changes no tracked path, rewrites the file
-with exactly those. A killed predecessor's manifest is stale by construction: predecessor work,
+with exactly those, plus that transcription row when no earlier row names the spec. A killed
+predecessor's manifest is stale by construction: predecessor work,
 re-verified like anything `progress.md` does not mention, then rewritten. A blocked Worker's rows are
 whatever this rule yields at that moment — the dirty paths that blocked it are not its own and get
 none. No row carries a timestamp.

@@ -112,7 +112,8 @@ count, and `IN_REVIEW` at `round:` equal to the count with the review file not t
 one — stay the corruption this sentence corrects.
 
 `phase` tells the Reviewer **what** to review: `SPEC` (the governing spec under `spec/`, no plan or
-code yet), `PLAN` (`plan.md`, no code yet), `CODE` (`git diff` against the approved plan).
+code yet), `PLAN` (`plan.md`, plus the spec when one governs; no code yet), `CODE` (`git diff`
+against the approved plan, plus the spec when one governs).
 
 | Status | Meaning | Who sets it |
 |--------|---------|-------------|
@@ -135,7 +136,7 @@ blocks with the nearest listed one and says so in its report.
 | `MAX_ROUNDS_EXCEEDED` | The round equal to `MaxRounds` still has critical findings |
 | `MISSING_REQUIREMENTS` | The task cannot proceed as specified — an architectural dead end or a gap no agent may close by deciding |
 | `NEEDS_HUMAN_DECISION` | A product or intent call only the user can make |
-| `SPEC_TOO_AMBIGUOUS` | `phase: SPEC` needs more than ~5 genuine product decisions — too vague to automate |
+| `SPEC_TOO_AMBIGUOUS` | `phase: SPEC`: the escape of `references/review-spec.md`'s *Asked or decided* fired, as that section states it |
 | `WORKER_DID_NOT_SIGNAL` | A dispatched Worker returned without leaving `AWAITING_REVIEW`, and wrote no reason of its own |
 | `REVIEWER_DID_NOT_SIGNAL` | A dispatched Reviewer returned without a verdict status, and wrote no reason of its own |
 
@@ -215,7 +216,11 @@ the only writers left are recoverers, serialised by the lock below.
 `## Decision Needed`, `## Unresolved Findings` and `## Observations` (a Reviewer block). For a Worker
 or Orchestrator block: `- explanation: <the explanation, quoted from its home>`, plus
 `- observations: .agents/sdlc/tasks/<TASK-ID>/plan.md ## Observations for Future Tasks` when
-`plan.md` exists. You compose the entry yourself from artifacts you have already read; it is not
+`plan.md` exists. For a spec-governed task whose spec holds its ratified set —
+`grep -c '^### Assumptions [(]<TASK-ID> only[)]' <spec>` is 1 or more (it counts headings, never
+prose that quotes one) — one more line,
+`- ratified set: <spec> — headings beginning ### Assumptions (<TASK-ID> only)`. You compose the
+entry yourself from artifacts you have already read; it is not
 scripted. Two transformations only: demotion adds one `#` to every heading line outside a fenced
 block, and a body line equal to `SDLC_DIGEST_ENTRY_END` gets one leading space.
 
@@ -362,7 +367,8 @@ alone.
   `- <option>: <value> — source: default (<the rule that supplied it>)`. (ii) *User decisions*,
   `- <decision> — source: user "<their words>"` or `— source: user <pointer>`, the pointer naming
   where the user gave them (the in-session message, or the `Resolution` cell of a Phase 0
-  `## Open Decisions` row by file and row). A line is a user decision only by **provenance** — the
+  `## Open Decisions` or `## Assumed Decisions` row by file, section and row). A line is a user
+  decision only by **provenance** — the
   `source: user` token below a separator; every user decision for the task goes here, pre-authorised
   scope included, and no other section holds one. A **separator** is a line matching exactly
   `^- run [0-9]{8}T[0-9]{6}Z$` — `- run <run-start>`, the digest's `<run-start>` — and every writer
@@ -398,6 +404,27 @@ satisfied, or a user decision that contradicts one of the governing spec's Non-g
 project's rules files. The file is created unconditionally here, so a subagent that finds `status.md`
 but no notes reports it and stops, writing nothing.
 
+*The governing spec — checked before the heading flip.* The task is **spec-governed** when its
+region (the region rule of loop step 5, anchor `<TASK-ID>:`) holds a line matching `^\*\*Spec:\*\*`
+— the field `references/roadmap-spec.md` defines; a row that only quotes the field in prose does not
+carry one — or when the user's prompt that started the run names a spec for it. A spec named in that
+prompt governs only the task or tasks the prompt states it for. Read the field's paths with the idiom
+`references/roadmap-spec.md` gives, scoped to the region. Three conflicts are never corrected; each is
+a lock halt (below), fired before anything is written to the entry:
+- the prompt names a spec different from the one the field names, or names a spec without making
+  unambiguous whether it governs a task whose row does not already name it — `NEEDS_HUMAN_DECISION`,
+  the detail naming the paths and the tasks;
+- the field yields more than one distinct path, on one line or across several — `NEEDS_HUMAN_DECISION`,
+  naming each;
+- the path the field or the prompt names is not an existing file (`test -f "<path>"` fails), or the
+  field yields no path at all — `MISSING_REQUIREMENTS`, naming the path, or quoting the field line
+  when it yields none.
+
+Otherwise, when the prompt names a spec for the task and the region holds no field, insert the line
+`**Spec:** <path>` immediately after the entry's last non-blank line before its closing line matching
+`^---$` (after the region's last non-blank line when it has none). It lies inside the region, so the
+lock commit stages it with the flip by the same rule.
+
 Then mark the task's `ROADMAP.md` heading `[IN_PROGRESS]` — the first of the marker transitions
 `references/roadmap-spec.md` assigns to you.
 
@@ -422,23 +449,28 @@ between entries; step 5's idiom carries the `keep` and `outside` tests for this 
 fails the test. In both cases a hunk wholly outside the (extended) region is a sibling's and stays in
 the tree; a hunk that is neither stageable nor wholly outside — a new entry inserted directly against
 a sibling's flipped heading merges with the flip into one hunk carrying a removed line — halts the
-lock. The lock commit also stages, whole, the governing spec the entry's `Spec:` line names when
+lock. The lock commit also stages, whole, the governing spec the entry's `**Spec:**` field names when
 that file is untracked, so from the first dispatch neither of the task's inputs is dirty.
 
-*A lock halt* — a non-empty index, or a hunk neither stageable nor wholly outside (a failed anchor
-count included) — fires before the lock commit, so the task is not locked, no handshake exists, and
-the blocked outcome's procedure does not apply. Instead: (a) write no `status.md`; (b) undo the
-uncommitted flip by editing this task's heading line alone back to `[PENDING]` — never reset the
-index, never touch a sibling's hunk; (c) append one `## Log` line to the notes you created or kept
-above, `- <ts> lock-halt blocked DIRTY_WORKING_TREE: <the staged names, or the path and @@ range>` —
-the leading `lock-halt` keeps it out of the anchored `^- [^ ]+ blocked [A-Z_]+: ` pattern the
-blocked outcome and recovery read, so a never-locked task is never taken for a blocked one; (d) write
+*A lock halt* — a non-empty index, a hunk neither stageable nor wholly outside (a failed anchor
+count included), or one of the three governing-spec conflicts above — fires before the lock commit,
+so the task is not locked, no handshake exists, and the blocked outcome's procedure does not apply.
+Instead: (a) write no `status.md`; (b) leave the entry exactly as you found it: edit this task's
+heading line alone back to `[PENDING]`, and remove the `**Spec:**` line if this lock inserted it —
+never reset the index, never touch a sibling's hunk; a conflict halt fires before either write, so
+it has nothing to undo; (c) append one `## Log` line to the notes you created or kept above,
+`- <ts> lock-halt blocked <REASON>: <detail>`, with `<REASON>` from the canonical list —
+`DIRTY_WORKING_TREE` for a staging halt, the conflict's own reason otherwise — and `<detail>` naming
+what halted it: the staged names, the path and the hunk's `@@` range, or the conflict and its paths.
+The leading `lock-halt` keeps the line out of the anchored `^- [^ ]+ blocked [A-Z_]+: ` pattern the
+blocked outcome and recovery read (an extended regular expression, run with `grep -E`), so a
+never-locked task is never taken for a blocked one; (d) write
 no digest entry — the `digest` line is written only after the lock commit, so a never-locked task
 has none; (e) as the blocked outcome's step (5): go to the next task if `ContinueOnBlocked` is
 true — the halt then reaches the user through the lock-halt roll-up of the run's final report (loop
 step 7), since it has no digest entry — otherwise `CronDelete` the watchdog, run the recovery pass
-(rebuild step 4), stop, and report the path and the hunk's `@@` range (or the staged names), the
-digest path, any task whose entry is still deferred or failed, and the lock-halt roll-up.
+(rebuild step 4), stop, and report the halt's reason and detail, the digest path, any task whose
+entry is still deferred or failed, and the lock-halt roll-up.
 
 Committing it up front also removes the only routine reason your worktree would carry a dirty
 `ROADMAP.md`, which is what otherwise blocks a fast-forward when siblings move the branch under
@@ -475,10 +507,11 @@ record (stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — a fresh read, not t
 `updated:`), the phase you dispatched, and the first line you wrote** — so a later session can tell
 a handshake you wrote from one a subagent left behind.
 
-**2 — Phase 0: Spec review** *(only when a product spec governs the task — the prompt references a
-`spec/spec-*.md` or the ROADMAP task links one; otherwise skip straight to Phase 1)*.
+**2 — Phase 0: Spec review** *(only when a product spec governs the task — the task is
+spec-governed as loop step 1 defines it; otherwise skip straight to Phase 1)*.
 
-Harden the spec before anyone plans against it:
+Harden the spec before anyone plans against it. Every spec written or edited in this phase — and at
+any spec-authoring step the project's own rules define — follows `references/spec-template.md`:
 
 a. Delegate to a **Reviewer**, filling the template's `<phase>` with `SPEC` and its `<action>` with
    "Poke holes in the product spec for roadmap task <TASK-ID>". It hunts ambiguity, contradictions,
@@ -490,15 +523,24 @@ b. Read `status.md` and branch as in the **round loop** below, except the Worker
    leaving it unsubmitted) and step **c** runs first.
 
 c. **Decision gate — the one place the human is consulted.** Read the latest
-   `spec-review-round-N.md` for an `## Open Decisions` section: product/intent calls only the user
-   can make (the Reviewer triages these away from gaps the Worker can close itself, capped at ~5 —
-   more than that means **blocked**, reason `SPEC_TOO_AMBIGUOUS`).
-   - No `## Open Decisions` section, or empty → skip to the Worker delegation; don't interrupt.
-   - Otherwise → present them **in a single batch** with `AskUserQuestion`, one question per
-     decision, each with the Reviewer's options and its **recommended default first, marked
-     "(Recommended)"**, so defaults can be confirmed in seconds. Write each answer into the
-     `Resolution` column of that row; the Worker reads them back. Each answer is a user decision:
-     insert it into `## Binding directives` with a pointer to that file and row (loop step 1).
+   `spec-review-round-N.md`'s `## Open Decisions` (asked calls) and `## Assumed Decisions` (decided
+   calls), each selected by its anchored heading and bounded as `references/review-spec.md` (*Both
+   sets, every round*) states. The Reviewer sorted the calls by the test stated there.
+   - `## Open Decisions` is `None.` (or absent, in a review written before both sections existed) →
+     no stop, even when decided calls exist: skip to the Worker delegation. Those decided calls reach
+     the user through the spec, where the ratified set records them, and through the run digest; a
+     later stop does not show them again.
+   - Otherwise → put the asked calls to the user with `AskUserQuestion`, one question per row, each
+     with the Reviewer's options and its **recommended default first, marked "(Recommended)"**, so
+     defaults can be confirmed in seconds — in as many consecutive prompts as the tool's per-call
+     question limit requires: one checkpoint, several prompts. Render that review's decided calls
+     alongside, in a closing "any of these wrong?" question, in a prompt of its own when the last is
+     full. Write each answer to an asked call into its row's `Resolution` cell. From the closing
+     question write only an overturn, into the overturned `## Assumed Decisions` row's `Resolution`
+     cell; "none wrong" writes nothing. If the answer does not make clear which row it overturns, ask
+     again at the same checkpoint; never guess. The Worker reads the cells back. Each answer written
+     is a user decision: insert it into `## Binding directives` with a pointer to the file, the
+     section and the row (loop step 1).
 
    This is the **only** human checkpoint — the rest of the pipeline runs autonomously.
 
@@ -778,7 +820,7 @@ recovery pass (`### Resuming an interrupted run`, rebuild step 4), then report �
 digest's path as what to read, any task whose entry is still deferred or failed, and the **lock-halt
 roll-up**: each task this run lock-halted, with the text of its `lock-halt` `## Log` line, because a
 never-locked task has no digest entry and this report is the only place it reaches the user. The
-roll-up is every line matching `^- [^ ]+ lock-halt blocked DIRTY_WORKING_TREE: ` in any task's notes
+roll-up is every line matching `^- [^ ][^ ]* lock-halt blocked [A-Z_][A-Z_]*: ` in any task's notes
 whose `<ts>`, with every `-` and `:` removed, sorts at or after this run's `<run-start>` (for a
 session that resumed a locked task, the one its last `digest` line names) — read from the notes, so
 it needs no state a session death could lose; an empty roll-up is reported as `lock halts: none`.
@@ -797,7 +839,8 @@ path in loop step 1. `status.md` keeps only the `reason:` token. In order:
    stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — **propagating the subagent's own `reason:`
    whenever it wrote one** — never overwrite a reason already present with one of your own, they
    mean different things. Mint a reason yourself, from the canonical list above, only when the
-   subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` are yours to judge,
+   subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` (the escape as
+   `references/review-spec.md`'s *Asked or decided* states it) are yours to judge,
    and `WORKER_DID_NOT_SIGNAL` / `REVIEWER_DID_NOT_SIGNAL` exist for a subagent that wrote none.
 2. Append one `## Log` line, `- <ts> blocked <REASON>: <text>`. `<text>` is the explanation itself
    for a block you originated (a `MAX_ROUNDS_EXCEEDED` you mint names the highest
@@ -1026,9 +1069,10 @@ replacement slot.
 **Reviewer:**
 > "You are the Reviewer in the SDLC lifecycle for this project. Read
 > `.agents/skills/sdlc/references/reviewer.md` for your full protocol. Review roadmap task
-> <TASK-ID> at `phase: <phase>` — `SPEC` (the governing spec under `spec/`), `PLAN` (`plan.md`) or
-> `CODE` (`git diff`). Your action: `<action>` — one of: 'Poke holes in the product spec for roadmap
-> task <TASK-ID>' | 'Review the plan for roadmap task <TASK-ID>' | 'Review the code for roadmap task
+> <TASK-ID> at `phase: <phase>` — `SPEC` (the governing spec under `spec/`), `PLAN` (`plan.md`, plus
+> the spec when one governs) or `CODE` (`git diff`, plus the spec when one governs). Your action:
+> `<action>` — one of: 'Poke holes in the product spec for roadmap task <TASK-ID>' | 'Review the plan
+> for roadmap task <TASK-ID>' | 'Review the code for roadmap task
 > <TASK-ID>'. Artifacts are in `.agents/sdlc/tasks/<TASK-ID>/`. `MaxRounds` for this run is <N>. The
 > phase in this prompt governs: if `status.md` names a different one, report the mismatch and stop
 > without reviewing. `status.md` should say `AWAITING_REVIEW`, or `IN_REVIEW` left by a dead
