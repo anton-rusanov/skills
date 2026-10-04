@@ -129,6 +129,13 @@ rows under its own identifier; a gitlink (the umbrella's mode-`160000` entry for
 ## Risks & Open Questions
 <Anything you're uncertain about — be honest, not confident-sounding>
 <Edge cases you identified but are not explicitly handling, and why>
+
+## Observations for Future Tasks
+<One bullet per thing you noticed outside this task's scope and may not act on — an adjacent defect,
+a smell, a stale doc — or `none`. This is station (1) of the observation channel (`SKILL.md`): the
+Reviewer carries these bullets verbatim into `handoff.md`, and the Orchestrator into the run digest
+the user reads. CODE-phase observations are added here too. An observation never blocks; a question
+you cannot proceed without is a block, not an observation (`worker.md`, Who the Orchestrator is).>
 ```
 
 A Reviewer who never saw your reasoning must be able to judge whether the approach is sound from

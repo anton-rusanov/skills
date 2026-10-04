@@ -7,7 +7,8 @@ suite): `./gradlew test`, `npm test`, … per affected module. Then run `/verify
 change through its real runtime surface.
 
 **A green `/verify` is a precondition for approval** — any failure here is finding #1, Critical.
-When you approve, record what you ran and its outcome in `handoff.md` under `## Verification`; the
+Record what you ran and its outcome under your review's `## Verification` (the floor is in
+`reviewer.md` Step 4); on approval that section is copied verbatim into `handoff.md`, and the
 Orchestrator refuses to commit without it.
 
 Then work through every dimension.

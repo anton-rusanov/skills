@@ -38,18 +38,38 @@ this file and delegate the Worker/Reviewer sessions as subagents.
 
 ## Artifact Protocol
 
-Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored):
+Everything lives in `.agents/sdlc/tasks/<TASK-ID>/` (gitignored) — except the run digest, one per
+run under `.agents/sdlc/runs/` (gitignored with it):
 
-| File | Written by | Purpose |
-|---|---|---|
-| `status.md` | Orchestrator (creates the handshake), then Worker and Reviewer | The handshake. First line is the status keyword. |
-| `plan.md` | Worker | The implementation plan; also holds the Worker's rebuttals. |
-| `progress.md` | Worker | Append-only checkpoint log. Lets a Worker killed mid-flight be replaced without redoing — or blindly trusting — its partial work. |
-| `changed-files.md` | Worker | The manifest: one row per path this task's Workers changed that still differs from `HEAD`, rewritten in full immediately before every final `status.md` write (`references/worker.md` Step 5). Read by the CODE Reviewer (the review scope), by the Orchestrator (the staging list, loop step 5) and by a Worker addressing CODE findings (its reviewed baseline). |
-| `<phase>-review-round-N.md` | Reviewer | Findings, one file per round: `spec-review-round-N.md`, `plan-review-round-N.md`, `code-review-round-N.md`. The next Reviewer session reads its own phase's files — this is how it "remembers". A file named exactly `review-round-N.md` (no phase prefix) predates TASK-051 and counts toward no phase; `worker.md` Step 2 and `reviewer.md` Step 2 stop on one, and a human clears it by moving the bare files aside (`.agents/sdlc/archive/<TASK-ID>/`). |
-| `dispatched.md` | **Orchestrator only** | The in-flight marker and delegation lock. Armed before every `Agent` call; given `agent_id:` — the handle that call returned, the only one held on the agent — the moment the call returns; given `messaged_at:` when the liveness ladder's rung 1 fires; deleted the moment that agent's completion notification arrives. Subagents never read or write it. |
-| `orchestrator-notes.md` | **Orchestrator only** | Created at loop step 1 from the template there, with five fixed headings. Binding directives, carry-forwards, the handshake creation record, the `## Interruptions` section (the death-log and second-writer entries that authorize a successor against a partial tree) and the `## Log` — only what no other artifact holds. Workers read the `## Interruptions` section; no subagent writes the file. |
-| `handoff.md` | Reviewer | The Reviewer's terminal artifact. On CODE approval: commit message, what changed, verification evidence. On `BLOCKED`: the unresolved decisions for the human. |
+| File | Written by | Read by | Purpose |
+|---|---|---|---|
+| `status.md` | Orchestrator (creates the handshake), then Worker and Reviewer | Orchestrator (the round loop, after every return); Worker (`worker.md` Step 2); Reviewer (`reviewer.md` Step 2) | The handshake. First line is the status keyword; a `BLOCKED` one carries only the `reason:` token — the explanation lives where the blocked outcome (loop) says. |
+| `plan.md` | Worker | Worker (`worker.md` Step 3 and its phase file); Reviewer (`reviewer.md` Step 1.1) | The implementation plan; also holds the Worker's rebuttals and its `## Observations for Future Tasks` (the observation channel, below). |
+| `progress.md` | Worker | Worker (a successor, `worker.md` Step 4); Reviewer (CODE attribution, `reviewer.md` Step 1.4); Orchestrator (assessing the tree after a death; a Worker's block explanation, blocked outcome) | Append-only checkpoint log of typed entries (`DONE`, `START`, `NOTE` — `worker.md` Step 4). Lets a Worker killed mid-flight be replaced without redoing — or blindly trusting — its partial work. |
+| `changed-files.md` | Worker | Worker (addressing CODE findings — its reviewed baseline, `worker.md` Step 0; rewriting it, Step 5); Reviewer (the CODE review scope, `reviewer.md` Step 1.4); Orchestrator (the staging list, loop step 5) | The manifest: one row per path this task's Workers changed that still differs from `HEAD`, rewritten in full immediately before every final `status.md` write (`references/worker.md` Step 5). |
+| `<phase>-review-round-N.md` | Reviewer | Reviewer (its phase's memory, `reviewer.md` Step 1.2); Worker (addressing findings, `worker.md` Step 3); Orchestrator (the decision gate, loop step 2c; the round named in a `MAX_ROUNDS_EXCEEDED` it mints) | Findings and `## Verification`, one file per round: `spec-review-round-N.md`, `plan-review-round-N.md`, `code-review-round-N.md`. The next Reviewer session reads its own phase's files — this is how it "remembers". A file named exactly `review-round-N.md` (no phase prefix) predates TASK-051 and counts toward no phase; `worker.md` Step 2 and `reviewer.md` Step 2 stop on one, and a human clears it by moving the bare files aside (`.agents/sdlc/archive/<TASK-ID>/`). |
+| `dispatched.md` | **Orchestrator only** | Orchestrator only (arming, the watchdog, the recovery table) | The in-flight marker and delegation lock. Armed before every `Agent` call; given `agent_id:` — the handle that call returned, the only one held on the agent — the moment the call returns; given `messaged_at:` when the liveness ladder's rung 1 fires; deleted the moment that agent's completion notification arrives. Subagents never read or write it. |
+| `orchestrator-notes.md` | **Orchestrator only** | Orchestrator (`### Resuming an interrupted run`, rebuild step 1); Worker (`worker.md` Step 2); Reviewer (`reviewer.md` Step 0.3) | Created at loop step 1 from the template there, with five fixed headings. Binding directives, carry-forwards, the handshake creation record, the `## Interruptions` section (the death-log and second-writer entries that authorize a successor against a partial tree) and the `## Log` — only what no other artifact holds. Worker and Reviewer read `## Binding directives`, `## Carry-forwards` and `## Interruptions` on every dispatch (what each holds: loop step 1); no subagent writes the file. |
+| `handoff.md` | Reviewer | Orchestrator (the commit gate, loop step 5; the blocked outcome; the run digest entry) | The Reviewer's terminal artifact. On CODE approval: commit message, what changed, the approving round's `## Verification` copied verbatim, review notes, observations. On `BLOCKED`, in any phase: the decision the human must make, the unresolved findings, observations (`reviewer.md` Step 5). |
+| `.agents/sdlc/runs/<run-start>.md` — the run digest | **Orchestrator only** | The user (named in every report that ends or pauses the run); Orchestrator (the append's skip test and recovery) | One entry per task at its terminal outcome, assembled from the artifacts above (`### Setup: the run digest`). Local, never committed. |
+
+No role — the Orchestrator included — writes any other file into a task directory: scratch scripts,
+fixtures and test output go to a scratchpad or temp directory outside it.
+
+**The observation channel.** An *observation* is something a Worker or Reviewer noticed outside the
+task's scope and may not act on; it never blocks. Its route is *the observation channel* — not
+`orchestrator-notes.md`'s `## Carry-forwards`, which only the Orchestrator writes — and it runs by
+heading through four stations. (1) The Worker writes each observation as one bullet under `plan.md`'s
+`## Observations for Future Tasks` (PLAN and CODE); a SPEC-phase Worker, which has no `plan.md`,
+writes them under `### Observations` in its own `## Spec Review Response — <TASK-ID>, Round N`
+section of the governing spec, where the next SPEC Reviewer reads them and the approval commit
+carries them. (2) Whenever the Reviewer writes `handoff.md` — CODE `APPROVED`, and `BLOCKED` in any
+phase — it transcribes that section verbatim into `handoff.md`'s `## Observations`, then adds its
+own final-round observations marked `(Reviewer)` (`reviewer.md` Step 5); the Worker writes nothing
+into `handoff.md`. (3) `handoff.md`'s `## Observations` is distinct from `## Review Notes`, which
+holds accepted tradeoffs, review caveats and the sweep's `unaccounted:` line. (4) The run digest
+carries the section to the user. A question the Worker cannot proceed without is not an
+observation: it blocks (`worker.md`, Who the Orchestrator is).
 
 `status.md` format — the Orchestrator reads it after every subagent returns:
 
@@ -149,6 +169,111 @@ mid-pipeline.
 `MaxRounds` reaches the Reviewer through one channel only: the `MaxRounds` line of the Reviewer
 prompt template (below), filled in at every Reviewer dispatch, Phase 0 included.
 
+### Setup: the run digest
+
+The run digest is what the user reads when the run ends or pauses: one entry per task, at its
+terminal outcome. Once the options are resolved, read `<run-start>` — the stdout of
+`date -u +%Y%m%dT%H%M%SZ`, read once for the run — and create `.agents/sdlc/runs/<run-start>.md`
+under a no-clobber guard, holding one header line:
+
+```bash
+r=$(date -u +%Y%m%dT%H%M%SZ) && mkdir -p .agents/sdlc/runs &&
+  (set -C; printf '# SDLC run digest — %s\n' "$r" > ".agents/sdlc/runs/$r.md") && echo "$r"
+```
+
+A non-zero exit with the file present is a collision with another run: run it again, which re-reads
+the clock. A run already under way when this section first applies to it — its Orchestrator re-read
+the skill mid-run — mints its `<run-start>` at its first task lock after that re-read. The digest lives inside the gitignored `.agents/sdlc/`, so
+it is never staged, and it is keyed by run, so concurrent Orchestrators on one checkout each create
+their own file; recovery may append to another run's file. Then run the recovery pass of
+`### Resuming an interrupted run` (rebuild step 4) before the first lock.
+
+*Where an entry goes.* Loop step 1 records the path, at each task's lock, as one `## Log` line of that
+task's notes, `- <ts> digest .agents/sdlc/runs/<run-start>.md`. Every reader finds that line with the
+anchored pattern `^- [^ ]+ digest \.agents/sdlc/runs/` — the anchored form of
+`grep -F 'digest .agents/sdlc/runs/'`, never another — and the **last** such line in a task's notes
+is the one in force (a re-locked task holds one per run that locked it): that task's entry always
+goes to the file it names. Run identity is never needed to place an entry. A session resuming a task
+takes the path from the task's last `digest` line; a session holding no locked task and no
+`<run-start>` — a fresh session after a process death — mints a new one as above, for the tasks it
+locks from then on.
+
+*When.* One entry per task, written while its heading is still `[IN_PROGRESS]`: in loop step 5
+between the approval commits and the `[DONE]` flip, and in the blocked outcome after its `blocked
+<reason>:` `## Log` line and before the heading revert — except after a `digest append deferred` or
+`digest append failed` line, when the heading turns terminal first and recovery appends the entry. A
+death before the append leaves the task `[IN_PROGRESS]`, and the rebuild that resumes it re-runs the
+append as part of that step. A concurrent Orchestrator is never raced: by this order its task's
+heading turns terminal only after its own append, and when it defers, it has given the append up —
+the only writers left are recoverers, serialised by the lock below.
+
+*Shape.* Heading `## <TASK-ID> — DONE` or `## <TASK-ID> — BLOCKED <reason>`; a line
+`- written: <stdout of date -u +%Y-%m-%dT%H:%M:%SZ, run then>`; the task's `approval commit <repo>
+<sha>` lines from the notes' `## Log` (matched by `^- [^ ]+ approval commit `), or
+`- approval commit: none`; then, verbatim from `handoff.md` and each demoted one heading level,
+`## What Changed`, `## Verification`, `## Review Notes` and `## Observations` (DONE), or
+`## Decision Needed`, `## Unresolved Findings` and `## Observations` (a Reviewer block). For a Worker
+or Orchestrator block: `- explanation: <the explanation, quoted from its home>`, plus
+`- observations: .agents/sdlc/tasks/<TASK-ID>/plan.md ## Observations for Future Tasks` when
+`plan.md` exists. You compose the entry yourself from artifacts you have already read; it is not
+scripted. Two transformations only: demotion adds one `#` to every heading line outside a fenced
+block, and a body line equal to `SDLC_DIGEST_ENTRY_END` gets one leading space.
+
+*The append* — the only way any entry is written, by a terminal outcome and by recovery alike — is
+this command, issued as **one** tool call from the umbrella root, with `<digest>` the path from the
+task's last `digest` line, `<TASK-ID>`, and the composed entry as the body of the quoted
+here-document:
+
+```bash
+(
+d='<digest>' t='<TASK-ID>'; l="$d.lock"
+[[ $d =~ ^\.agents/sdlc/runs/[0-9]{8}T[0-9]{6}Z\.md$ ]] || { echo "refused: $d"; exit 2; }
+mkdir -p .agents/sdlc/runs || exit 1
+if ! mkdir "$l" 2>/dev/null; then
+  if [ ! -d "$l" ]; then
+    mkdir "$l" 2>/dev/null || { [ -d "$l" ] && exit 75; exit 1; }
+  elif [ -n "$(find "$l" -maxdepth 0 -mmin +10)" ]; then
+    rmdir "$l" 2>/dev/null; mkdir "$l" 2>/dev/null || exit 75
+  else
+    exit 75
+  fi
+fi
+r=${d##*/}; [ -e "$d" ] || printf '# SDLC run digest — %s\n' "${r%.md}" > "$d" || { rmdir "$l"; exit 1; }
+n=$(grep -c -E "^## $t — " "$d"); [ $? -le 1 ] || { rmdir "$l"; exit 1; }
+if [ "$n" -eq 0 ]; then
+  cat >> "$d" <<'SDLC_DIGEST_ENTRY_END' || { rmdir "$l"; exit 1; }
+<the composed entry>
+SDLC_DIGEST_ENTRY_END
+fi
+rmdir "$l" || exit 1
+)
+```
+
+What each part is for. The path check refuses anything but a digest file, so a hand-edited notes line
+can never aim the write elsewhere: exit 2, nothing written. `mkdir -p` recreates a missing `runs/`, so
+a deleted directory never reads as a held lock. The lock is a directory created without `-p`, which
+is atomic; it lives in `runs/`, never in a task directory. When its `mkdir` fails, the branches read
+the lock itself: gone already (its holder released it in between) → one more `mkdir`, whose failure
+is a held lock (75) only if the lock is now there, and any other failure (1); present and older than
+ten minutes → a dead holder's, broken by `rmdir` (its failure ignored: another breaker may have
+removed it) and one `mkdir`, whose failure means another breaker won (75); present and fresh → held
+(75). Inside the lock, a missing digest file is recreated at the same path with its header — not a
+collision, no clock read — and the entry is appended unless `grep -c -E '^## <TASK-ID> — '` on the
+file is non-zero, so no task is ever appended twice. The quoted delimiter disables every expansion,
+so text copied from `handoff.md` is never executed. Exit 0 is appended-or-skipped, with the lock
+released.
+
+*A non-zero exit.* No retry: the lock is held for one `grep` and one `cat`, and a wait buys nothing
+the next recovery pass does not. At a terminal outcome, exit 75 → append
+`- <ts> digest append deferred: lock held` to the task's `## Log`; any other non-zero exit → append
+`- <ts> digest append failed: exit <n>`; either way carry on to the `[DONE]` flip or the revert, and
+name the deferral or failure, with its exit code, in the run's report. Recovery keys on the terminal
+record and the heading, never on the append, so the entry is restored by the first pass after the
+fault clears — except exit 2, which the report says aloud: a malformed `digest` path stays
+`refused:` on every pass until the notes line is corrected by hand. During a recovery pass a non-zero
+exit writes nothing (the task still qualifies, so the next pass retries it) and holds up no lock; the
+report names each task still deferred or failed, with its exit code, in one clause.
+
 ### Setup: arm the watchdog
 
 Once the options are resolved and before the first task, arm a self-nudge so a stalled run restarts
@@ -204,9 +329,9 @@ For each task in `TaskFilter` (ROADMAP.md order when "all"):
 not `[PENDING]`, skip it with a note. Create `.agents/sdlc/tasks/<TASK-ID>/` if missing — and if
 `.gitignore` does not cover `.agents/sdlc/`, add the line and stage `.gitignore` in the lock commit
 below — and create `orchestrator-notes.md` in it from this template, filling `## Binding
-directives` from the resolved options — a file already there (a resumed run) is kept, never
-overwritten. This is the one instruction in the pipeline that creates the file; no other role's
-protocol does:
+directives` with this run's separator line and resolved options (below) — a file already there (a
+resumed run, or a task re-locked after a cleared block) is kept, never overwritten. This is the one
+instruction in the pipeline that creates the file; no other role's protocol does:
 
 ```
 # Orchestrator notes — <TASK-ID>
@@ -224,8 +349,56 @@ is written under `## Handshake creation record`. No placeholder line goes under 
 empty `## Interruptions` section *is* "no interruption", which is what `references/worker.md`'s
 "No entry, no revival" already assumes. `## Log` is the file's last section: every other note is
 one line appended at the end of the file, the one place `cat >>` is correct; the `## Interruptions`
-section has its own append discipline (`### Resuming an interrupted run`). Then mark the task's
-`ROADMAP.md` heading `[IN_PROGRESS]` — the first of the marker transitions
+section has its own append discipline (`### Resuming an interrupted run`), and so do the lines of
+`## Binding directives` (below).
+
+*What each section holds.* Worker and Reviewer read `## Binding directives`, `## Carry-forwards` and
+`## Interruptions` on every dispatch, immediately after finding `status.md` (`references/worker.md`
+Step 2, `references/reviewer.md` Step 0.3); `## Handshake creation record` and `## Log` are yours
+alone.
+
+- `## Binding directives` holds exactly two kinds of line, plus run separators. (i) The resolved run
+  options, each with its source: `- <option>: <value> — source: user "<their words>"` or
+  `- <option>: <value> — source: default (<the rule that supplied it>)`. (ii) *User decisions*,
+  `- <decision> — source: user "<their words>"` or `— source: user <pointer>`, the pointer naming
+  where the user gave them (the in-session message, or the `Resolution` cell of a Phase 0
+  `## Open Decisions` row by file and row). A line is a user decision only by **provenance** — the
+  `source: user` token below a separator; every user decision for the task goes here, pre-authorised
+  scope included, and no other section holds one. A **separator** is a line matching exactly
+  `^- run [0-9]{8}T[0-9]{6}Z$` — `- run <run-start>`, the digest's `<run-start>` — and every writer
+  and reader matches it by that pattern (`grep -n -E`), so a directive such as `- run the soak first`
+  is never one. You write the separator first, then that run's resolved options: when you create the
+  file, and — inserting immediately before the `## Carry-forwards` line, never by `cat >>` and never
+  rewriting — when you lock a task whose notes already exist. Only the lines below the **last**
+  separator are in force; lines above it are an earlier run's, context only, unless the current
+  run's user restates them, which writes them again below it. A user decision given later in the same
+  run is inserted below it the same way — including a setup answer, in a fresh session resuming a
+  task, that differs from a line in force; a resuming session writes no separator. A section with no
+  separator predates this rule and is read as it stands: there a line is a user decision when it
+  carries the user's words or a pointer to them (e.g. `(user: "…")`), since no `source:` token
+  exists.
+- `## Carry-forwards` holds context an earlier task or phase hands this one — items left for the
+  Reviewer to triage, an earlier task's leftovers. It authorises nothing: a triage item is a prompt to
+  triage, not permission.
+- Nothing else goes in either section. Your own records — the digest path, the session model, a
+  skill re-read and the watchdog, which post-condition is evaluated on this task, each dispatch, each
+  block — are `## Log` lines; a restatement of a rule of this file (e.g. "never dictate `round:`") is
+  not written at all, since the rule already binds you where it stands.
+
+*Precedence*, the rule both subagents apply, is by provenance and only among lines in force. A user
+decision in force binds Worker and Reviewer over `plan.md`, the ROADMAP entry and the governing spec
+for this task, whether it narrows, widens or alters the scope as written; neither re-litigates it. A
+deviation it authorises is not a finding — the Reviewer cites the line instead — and a SPEC-phase
+Worker folds it into the entry or the spec appendix, so the committed record agrees with it. A line
+without user provenance — a run option the user never set, anything in `## Carry-forwards` — never
+authorises a deviation from the entry or the spec: where it seems to, the entry and spec govern and
+the agent records the discrepancy on the observation channel. An agent blocks
+`NEEDS_HUMAN_DECISION` in exactly two cases: two user decisions in force that cannot both be
+satisfied, or a user decision that contradicts one of the governing spec's Non-goals or a rule in the
+project's rules files. The file is created unconditionally here, so a subagent that finds `status.md`
+but no notes reports it and stops, writing nothing.
+
+Then mark the task's `ROADMAP.md` heading `[IN_PROGRESS]` — the first of the marker transitions
 `references/roadmap-spec.md` assigns to you.
 
 **Commit that flip immediately, on its own, before dispatching anything** — and if you are working
@@ -249,14 +422,38 @@ between entries; step 5's idiom carries the `keep` and `outside` tests for this 
 fails the test. In both cases a hunk wholly outside the (extended) region is a sibling's and stays in
 the tree; a hunk that is neither stageable nor wholly outside — a new entry inserted directly against
 a sibling's flipped heading merges with the flip into one hunk carrying a removed line — halts the
-lock: the task is not locked, no handshake is written, and you tell the user the path and the hunk's
-`@@` range. The lock commit also stages, whole, the governing spec the entry's `Spec:` line names when
+lock. The lock commit also stages, whole, the governing spec the entry's `Spec:` line names when
 that file is untracked, so from the first dispatch neither of the task's inputs is dirty.
+
+*A lock halt* — a non-empty index, or a hunk neither stageable nor wholly outside (a failed anchor
+count included) — fires before the lock commit, so the task is not locked, no handshake exists, and
+the blocked outcome's procedure does not apply. Instead: (a) write no `status.md`; (b) undo the
+uncommitted flip by editing this task's heading line alone back to `[PENDING]` — never reset the
+index, never touch a sibling's hunk; (c) append one `## Log` line to the notes you created or kept
+above, `- <ts> lock-halt blocked DIRTY_WORKING_TREE: <the staged names, or the path and @@ range>` —
+the leading `lock-halt` keeps it out of the anchored `^- [^ ]+ blocked [A-Z_]+: ` pattern the
+blocked outcome and recovery read, so a never-locked task is never taken for a blocked one; (d) write
+no digest entry — the `digest` line is written only after the lock commit, so a never-locked task
+has none; (e) as the blocked outcome's step (5): go to the next task if `ContinueOnBlocked` is
+true — the halt then reaches the user through the lock-halt roll-up of the run's final report (loop
+step 7), since it has no digest entry — otherwise `CronDelete` the watchdog, run the recovery pass
+(rebuild step 4), stop, and report the path and the hunk's `@@` range (or the staged names), the
+digest path, any task whose entry is still deferred or failed, and the lock-halt roll-up.
 
 Committing it up front also removes the only routine reason your worktree would carry a dirty
 `ROADMAP.md`, which is what otherwise blocks a fast-forward when siblings move the branch under
 you. Never stash the lock to get a merge through — that deletes the signal for exactly as long as
 the window is open.
+
+**Right after the lock commit**, in this order. First append the task's `digest` line to `## Log`,
+`- <ts> digest .agents/sdlc/runs/<run-start>.md` (`### Setup: the run digest`). Then, if the task
+directory already holds `handoff.md`, move it to
+`.agents/sdlc/archive/<TASK-ID>/handoff-blocked-<stdout of date -u +%Y%m%dT%H%M%SZ>.md`
+(`mkdir -p` the directory first). Any such file is a leftover block — a `[DONE]` task is never locked
+again, and a task resumed after an interruption is not re-locked, so an approving `handoff.md`
+awaiting its commit is never moved — and that holds for a `BLOCKED` `handoff.md` written before
+the `(BLOCKED)` heading existed, too. Loop step 5's `## Verification` check therefore never reads a stale one, and
+the task's digest entry already holds its content.
 
 **Then write the handshake — after that flip is committed, and before the task's first dispatch.**
 You create `status.md`; no other role's protocol does. The task's first dispatch is Phase 0 when a
@@ -300,7 +497,8 @@ c. **Decision gate — the one place the human is consulted.** Read the latest
    - Otherwise → present them **in a single batch** with `AskUserQuestion`, one question per
      decision, each with the Reviewer's options and its **recommended default first, marked
      "(Recommended)"**, so defaults can be confirmed in seconds. Write each answer into the
-     `Resolution` column of that row; the Worker reads them back.
+     `Resolution` column of that row; the Worker reads them back. Each answer is a user decision:
+     insert it into `## Binding directives` with a pointer to that file and row (loop step 1).
 
    This is the **only** human checkpoint — the rest of the pipeline runs autonomously.
 
@@ -327,8 +525,13 @@ dispatched_at: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedite
 agent_id: <the id the Agent tool returned>
 ```
 
-The file's lifecycle, in order. The first five keys are written before the `Agent` call;
-`agent_id:` is appended from the call's return value the moment it returns, in the same step —
+The file's lifecycle, in order. The first five keys are written before the `Agent` call — and in
+the same step, one `## Log` line in `orchestrator-notes.md`,
+`- <ts> dispatched <role> <phase> round <N> dispatched_at <value>`, with `<role>`, `<phase>`, `<N>`
+and `<value>` copied verbatim from the `role:`, `phase:`, `round:` and `dispatched_at:` just written
+(quotations, like the death-log's fields; `<ts>` is a fresh clock read). It is what keeps
+`dispatched_at:` readable after the file is deleted, for the blocked outcome's choice of a Worker's
+explanation. `agent_id:` is appended from the call's return value the moment it returns, in the same step —
 subagents are dispatched unnamed, so that id is the only handle you hold on the agent, and
 `SendMessage` and `TaskStop` both take it (deferred tools: load them with
 `ToolSearch("select:SendMessage,TaskStop")`, as for the cron tools). A `dispatched.md` with no
@@ -352,10 +555,10 @@ they are what make an interrupted run recoverable:
   (below) rather than dispatching alongside it. Two agents editing one tree is the worst outcome
   this skill can produce — worse than a stalled run — because neither one's work can afterwards be
   trusted or cleanly separated.
-- **Never infer liveness from silence.** `progress.md` is milestone-based by design
-  (`references/worker.md` Step 4: append when a unit of work is *finished*, never when starting
-  one), so a Worker in a single long implementation step legitimately writes nothing for an hour or
-  more. Silence is not evidence of death — it is what triggers a message. A message is not an
+- **Never infer liveness from silence.** `progress.md`'s `DONE` entries are milestone-based by
+  design (`references/worker.md` Step 4: a `DONE` is appended when a unit of work is *finished*; a
+  `START` is optional orientation), so a Worker in a single long implementation step legitimately
+  writes nothing for an hour or more. Silence is not evidence of death — it is what triggers a message. A message is not an
   inference: the liveness ladder below asks the agent, the stop follows a delivered message and
   never silence alone, and only a stop or an invalid handle ever ends a dispatch.
 
@@ -464,8 +667,8 @@ run` classifies it. After such a completion, read `status.md`:
 
 **5 — Commit.** The Reviewer runs `/verify` before approving, so `DONE` already means the change was
 exercised against its real runtime surface — and the code is frozen between approval and here, so
-do **not** re-run it. Instead confirm `handoff.md` has a `## Verification` section recording a green
-`/verify`. If that evidence is missing, the approval is incomplete: do not commit — report it and
+do **not** re-run it. Instead confirm `handoff.md` has a `## Verification` section — the approving
+round's section, copied verbatim (`references/reviewer.md` Step 5) — recording a green `/verify`. If that evidence is missing, the approval is incomplete: do not commit — report it and
 re-delegate the CODE review. (If the Reviewer reports it could not write `handoff.md`, transcribe
 the content it returned into `handoff.md` yourself, then continue.)
 
@@ -549,8 +752,10 @@ each anchored row through the idiom, and in the umbrella
 `git add -- <submodule identifier>` for every submodule that received an approval commit in this step
 — the gitlink, by this rule alone and never from a row; an umbrella with no rows still commits when a
 submodule did, carrying the gitlink alone. Commit, then append to `## Log` one line containing
-`approval commit <repo> <sha>`, `<sha>` the output of `git -C <repo> rev-parse HEAD`. (4) The `[DONE]`
-flip, below. (5) Copy the sweep's reported list — the `unaccounted:` line of `handoff.md`
+`approval commit <repo> <sha>`, `<sha>` the output of `git -C <repo> rev-parse HEAD`. (4) The digest
+entry: compose `## <TASK-ID> — DONE` and append it with the append command
+(`### Setup: the run digest`), a deferral or failure handled as that section says; a resumed step 5
+re-runs it under its skip test. (5) The `[DONE]` flip, below. (6) Copy the sweep's reported list — the `unaccounted:` line of `handoff.md`
 `## Review Notes` — into one `## Log` line; those paths stay in the tree, uncommitted.
 
 Then mark the ROADMAP heading `[DONE]` — your transition per `references/roadmap-spec.md` — always
@@ -568,20 +773,63 @@ Act on the `CreatePR` decision resolved at the start (do not re-ask):
   `handoff.md` (`## What Changed`, `## Review Notes`). If a PR already exists, push to it instead of
   opening a duplicate. Report the URL.
 
-**7 — Disarm.** When the last task in `TaskFilter` is done, `CronDelete` the watchdog before you
-report.
+**7 — Disarm.** When the last task in `TaskFilter` is done, `CronDelete` the watchdog, run the
+recovery pass (`### Resuming an interrupted run`, rebuild step 4), then report — naming the run
+digest's path as what to read, any task whose entry is still deferred or failed, and the **lock-halt
+roll-up**: each task this run lock-halted, with the text of its `lock-halt` `## Log` line, because a
+never-locked task has no digest entry and this report is the only place it reaches the user. The
+roll-up is every line matching `^- [^ ]+ lock-halt blocked DIRTY_WORKING_TREE: ` in any task's notes
+whose `<ts>`, with every `-` and `:` removed, sorts at or after this run's `<run-start>` (for a
+session that resumed a locked task, the one its last `digest` line names) — read from the notes, so
+it needs no state a session death could lose; an empty roll-up is reported as `lock halts: none`.
+Every other report that ends or pauses the run — the blocked stop, the lock-halt stop, the
+decision-gate wait — names the same roll-up.
 
-**Blocked outcome (any step).** Set `status.md` to `BLOCKED` — rewriting every key of the `BLOCKED`
-template, with `updated:` the stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — **propagating the
-subagent's own `reason:` whenever it wrote one** — never overwrite a reason already present with one
-of your own, they mean different things. Mint a reason yourself, from the canonical list above, only
-when the subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` are yours to
-judge, and `WORKER_DID_NOT_SIGNAL` / `REVIEWER_DID_NOT_SIGNAL` exist for a subagent that wrote none.
-Then revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`; block details
-live in `status.md`) and continue to the next task if `ContinueOnBlocked` is true — otherwise
-`CronDelete` the watchdog, stop, and report which task is blocked and why. The same
-applies at the Phase 0 decision gate: if you are stopping to wait on the user, disarm first — the
-watchdog exists to restart stalled *work*, not to nag someone who owes you an answer.
+**Blocked outcome (any step).** Where a block is explained, by the role that originated it: a
+**Reviewer** block in `handoff.md` (the `BLOCKED` template, `references/reviewer.md` Step 5); a
+**Worker** block in one `progress.md` entry led `<PHASE> NOTE BLOCKED <reason>:`
+(`references/worker.md` Step 2); a block **you** originate — `WORKER_DID_NOT_SIGNAL`,
+`REVIEWER_DID_NOT_SIGNAL`, a `MAX_ROUNDS_EXCEEDED` you mint, a staging halt, a post-condition failure
+— in the `## Log` line of step (2); a lock halt, which precedes the handshake, takes its own short
+path in loop step 1. `status.md` keeps only the `reason:` token. In order:
+
+1. Set `status.md` to `BLOCKED` — rewriting every key of the `BLOCKED` template, with `updated:` the
+   stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now — **propagating the subagent's own `reason:`
+   whenever it wrote one** — never overwrite a reason already present with one of your own, they
+   mean different things. Mint a reason yourself, from the canonical list above, only when the
+   subagent left none at all — `MAX_ROUNDS_EXCEEDED` and `SPEC_TOO_AMBIGUOUS` are yours to judge,
+   and `WORKER_DID_NOT_SIGNAL` / `REVIEWER_DID_NOT_SIGNAL` exist for a subagent that wrote none.
+2. Append one `## Log` line, `- <ts> blocked <REASON>: <text>`. `<text>` is the explanation itself
+   for a block you originated (a `MAX_ROUNDS_EXCEEDED` you mint names the highest
+   `<phase>-review-round-N.md` by path); `see handoff.md` for a Reviewer block; for a Worker block,
+   `see progress.md NOTE BLOCKED at <that entry's timestamp>`, or `the Worker left no explanation`.
+   The Worker's entry is the **last** `progress.md` entry led `<PHASE> NOTE BLOCKED <reason>:` whose
+   `<PHASE>` and `<reason>` equal `status.md`'s `phase:` and `reason:` and whose timestamp is at or
+   after the `dispatched_at` of the last `dispatched WORKER <phase>` `## Log` line — so a cleared
+   earlier block's entry is never presented as the current one. Skip this step when a line matching
+   `^- [^ ]+ blocked [A-Z_]+: ` already sits below the task's last `digest` line (a resumed blocked
+   outcome wrote it before dying):
+
+   ```bash
+   n=.agents/sdlc/tasks/<TASK-ID>/orchestrator-notes.md
+   L=$(grep -n -E '^- [^ ]+ digest \.agents/sdlc/runs/' "$n" | tail -n 1 | cut -d: -f1)
+   tail -n "+$(( ${L:-0} + 1 ))" "$n" | grep -c -E '^- [^ ]+ blocked [A-Z_]+: '
+   ```
+
+3. The digest entry: compose `## <TASK-ID> — BLOCKED <reason>` and append it with the append command
+   (`### Setup: the run digest`), a deferral or failure handled as that section says.
+4. Revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`).
+5. Continue to the next task if `ContinueOnBlocked` is true — otherwise `CronDelete` the watchdog,
+   run the recovery pass (rebuild step 4), stop, and report which task is blocked and why: quote the
+   explanation of the role whose result you classified — `handoff.md`'s `## Decision Needed` for a
+   Reviewer, the selected `NOTE BLOCKED` entry (or `the Worker left no explanation` beside the
+   `reason:` token) for a Worker, your own `## Log` line otherwise — and name the run digest's path
+   and the lock-halt roll-up (loop step 7).
+
+The same applies at the Phase 0 decision gate: if you are stopping to wait on the user, disarm
+first — the watchdog exists to restart stalled *work*, not to nag someone who owes you an answer —
+then run the recovery pass and name the run digest's path and the lock-halt roll-up (loop step 7) in
+the report.
 
 ### Resuming an interrupted run
 
@@ -603,6 +851,43 @@ disk, in this order:
    manifest names —
    the repos your dead subagent could have touched. Changes elsewhere are a concurrent session's,
    not your casualty's; do not attribute them to it and do not act on them.
+4. **The recovery pass** — also run at setup, and immediately before every report that ends or
+   pauses the run (step 7, the blocked stop, the lock-halt stop, the decision-gate wait), always
+   before the next task is locked. It restores a lost digest entry, keyed on each task's own record, never on run identity.
+   A task qualifies when its notes hold a `digest` `## Log` line followed, below the **last** such
+   line, by a terminal record its working-tree `ROADMAP.md` heading agrees with — a line matching
+   `^- [^ ]+ approval commit ` with `### [DONE] <TASK-ID>:`, or one matching
+   `^- [^ ]+ blocked [A-Z_]+: ` with `### [PENDING] <TASK-ID>:` (the revert is uncommitted, so the
+   working tree is read) — and the file its last `digest` line names holds no `## <TASK-ID> — `
+   heading. A terminal record above the last `digest` line belongs to an earlier run that already
+   handled it; a `lock-halt` line or a deferral line never matches either pattern. This scan prints
+   each qualifying task, from the umbrella root:
+
+   ```bash
+   for n in .agents/sdlc/tasks/*/orchestrator-notes.md; do
+     [ -f "$n" ] || continue
+     t=${n%/orchestrator-notes.md}; t=${t##*/}
+     L=$(grep -n -E '^- [^ ]+ digest \.agents/sdlc/runs/' "$n" | tail -n 1 | cut -d: -f1)
+     [ -n "$L" ] || continue
+     d=$(sed -n "${L}p" "$n" | awk '{print $4}')
+     h=$(grep -E "^### \[[A-Z_]+\] $t:" ROADMAP.md | head -n 1)
+     b=$(tail -n "+$((L + 1))" "$n")
+     if [[ $h == "### [DONE] $t:"* ]] && grep -q -E '^- [^ ]+ approval commit ' <<<"$b"; then
+       k=DONE
+     elif [[ $h == "### [PENDING] $t:"* ]] && grep -q -E '^- [^ ]+ blocked [A-Z_]+: ' <<<"$b"; then
+       k="BLOCKED $(grep -E '^- [^ ]+ blocked [A-Z_]+: ' <<<"$b" | tail -n 1 | awk '{print $4}' | tr -d :)"
+     else
+       continue
+     fi
+     [[ $d =~ ^\.agents/sdlc/runs/[0-9]{8}T[0-9]{6}Z\.md$ ]] || { echo "refused: $t $d"; continue; }
+     [ -f "$d" ] && grep -q -E "^## $t — " "$d" && continue
+     echo "$t $k $d"
+   done
+   ```
+
+   For each printed task, compose its entry (`### Setup: the run digest`, *Shape*) and append it to
+   the printed path with the append command, one tool call per task — a digest file missing at that
+   path is recreated there, not a collision. A `refused:` line is reported, never a target.
 
 Then classify — the same table whether you are the session that dispatched or a fresh one, whether
 the observation arrived as a notification or was rebuilt from disk — on one key: the notification
@@ -635,14 +920,16 @@ the meaning their `Used when` text states — a subagent that *finished* without
 death reaches them; a `failed` without the text is a finished agent that did not signal, by design.
 Rows 6 and 7 are discriminated by a single witness — whether any artifact the Artifact Protocol
 table assigns exclusively to a subagent exists — because nothing in this protocol durably records
-a dispatch once it has completed: `dispatched.md` is deleted on completion, and the handshake
-record in `orchestrator-notes.md` covers the creation, not each dispatch. Row 5 is the whole of
+that a subagent *ran*: `dispatched.md` is deleted on completion, the handshake record in
+`orchestrator-notes.md` covers the creation, and a `dispatched` `## Log` line records an arming, not
+a run. Row 5 is the whole of
 what this skill owns of a dead Orchestrator: it cannot revive a dead process, and who starts the
 fresh session is `docs/AUTONOMOUS_RUNS.md`'s question, not this protocol's.
 
 **Assessing the tree after a death.** You cannot tell finished work from abandoned work by looking
-at it. `progress.md` is the successor's only trustworthy record of what actually landed. Anything
-the tree contains that `progress.md` does not account for has **unknown provenance** — a file may
+at it. `progress.md`'s `DONE` entries are the successor's only trustworthy record of what actually
+landed (a `NOTE WRITTEN` path was written but not verified). Anything the tree contains that
+`progress.md` does not account for has **unknown provenance** — a file may
 be a real artifact or a half-written guess. Say so explicitly — in the death-log entry's *re-verify*
 field, and in a `## Log` line in `orchestrator-notes.md` when it needs more words than the entry
 holds — and name what the successor must re-do or re-verify, rather than letting the next Worker
@@ -685,7 +972,9 @@ after the stop, rewrite `dispatched.md`, in both branches, to exactly the kept a
 its `role`, `action`, `phase`, `round`, `agent_id` and `dispatched_at:`, quoted from the death-log
 entry that wrote it off when the kept agent is the written-off one, and from the file's own lines
 when the kept agent is the one the file already names — never carrying `messaged_at:`, so the
-ladder starts again at rung 1 for the kept agent. A stopped agent's id never remains in the file: a
+ladder starts again at rung 1 for the kept agent — and appending the `dispatched` `## Log` line
+(*Arming a delegation*) quoting that rewritten `dispatched_at:`, so a Worker's block explanation is
+chosen against the kept agent's dispatch. A stopped agent's id never remains in the file: a
 send to a stopped agent resumes it from its transcript, and there are two writers again. For a
 kept written-off agent the copied `dispatched_at:` is long past 35 minutes, so rung 1 fires at the
 next watchdog tick — harmless, since the message asks a finished agent to end its turn without

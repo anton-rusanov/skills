@@ -45,7 +45,8 @@ not introducing unreviewed change. Source 4 is the one carve-out: keeping docs h
 work, bounded to the parts your change actually affects.
 
 Noticed a bug or a smell in code the task didn't authorize you to touch? **Do not fix it.** Note it
-in `plan.md` under `## Observations for Future Tasks` and report it at the end of the session.
+as one bullet in `plan.md` under `## Observations for Future Tasks` — station (1) of the observation
+channel (`SKILL.md`), which carries it to the user through `handoff.md` and the run digest.
 
 ## Code quality bar
 

@@ -47,8 +47,8 @@ itself states a selection rule, so place higher-priority tasks first.
 
 **Who updates what:** the Orchestrator writes every marker the pipeline writes — `[PENDING]` →
 `[IN_PROGRESS]` when it locks the task, `[IN_PROGRESS]` → `[DONE]` after it commits the approved
-code, and `[IN_PROGRESS]` → `[PENDING]` when the task blocks (the block details live in the task's
-`status.md`, not in the heading). The Worker and the Reviewer write no marker. `[BLOCKED]` is set
+code, and `[IN_PROGRESS]` → `[PENDING]` when the task blocks (where the block is explained — never in the
+heading — is listed by `SKILL.md`'s blocked outcome). The Worker and the Reviewer write no marker. `[BLOCKED]` is set
 only by a human, to park a task; the pipeline never writes it.
 
 A long-lived roadmap may keep completed tasks as a compact index and move their full descriptions

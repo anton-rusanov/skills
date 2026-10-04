@@ -26,6 +26,23 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    proceed; Step 2 updates it in place. On finding it absent — including when a human invoked you
    directly — the task was not dispatched by the Orchestrator: report that and stop, writing no
    `status.md` and creating no directory.
+
+   **Then read the Orchestrator's notes**, before you write `status.md` or review anything:
+   `## Binding directives`, `## Carry-forwards` and `## Interruptions` of `orchestrator-notes.md` in
+   the task directory (`## Handshake creation record` and `## Log` are the Orchestrator's own). The
+   notes are created with the handshake, so `status.md` present and the notes absent means the task
+   was not set up by the Orchestrator: report it and stop, writing nothing. In
+   `## Binding directives`, only the lines below the last line matching `^- run [0-9]{8}T[0-9]{6}Z$`
+   are in force (a section with none is read as it stands); `SKILL.md` loop step 1, *What each
+   section holds*, defines the rest. Precedence is by provenance. A **user decision** in force
+   (`source: user`, or in a section with no separator, the user's words or a pointer to them) binds
+   you over `plan.md`, the ROADMAP entry and the governing spec: a deviation it authorises is not a
+   finding — cite the line instead of filing one, and do not re-litigate it. Any other line — a run
+   option the user never set, anything in `## Carry-forwards` — is context only and authorises no
+   deviation from the entry or the spec; where it seems to, the entry and spec govern, and the
+   discrepancy is one bullet under your review's `### Observations`. Block `NEEDS_HUMAN_DECISION`
+   only for two user decisions in force that cannot both be satisfied, or a user decision that
+   contradicts a Non-goal of the governing spec or a rule in the project's rules files (Step 0.2).
 4. **Identify the phase** from your **dispatch prompt** — `SPEC`, `PLAN`, or `CODE`; the Reviewer
    template in `SKILL.md` carries it. The dispatched phase governs: if `status.md` names a different
    one, report the mismatch and stop without reviewing. A `dispatched.md` beside it is the
@@ -45,13 +62,18 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
 2. **All previous review files for this phase** — `<phase>-review-round-N.md`, prefixed with your
    phase's lowercase name (`spec-`, `plan-`, or `code-`); files with another prefix belong to
    another phase and are not your memory. This is your memory across sessions. Anything you flagged
-   before and that is still unaddressed gets escalated, not dropped. One exception: in the replace
+   before and that is still unaddressed gets escalated, not dropped. Read each round's
+   `## Verification` too, as the record of what earlier rounds established — never as credit for your
+   own run, which you make independently every round. One exception: in the replace
    state Step 2 names, `<phase>-review-round-N.md` for the round you are dispatched on is a dead
    predecessor's unreviewed partial work, not your memory — your context is rounds 1 to N−1, and
    you rewrite file N from scratch.
-3. **The Worker's rebuttals** — `## Review Response — Round N` sections in `plan.md` (or in the
-   spec file during SPEC). Judge each on its merits; accept only genuinely sound reasoning. "We can
-   address this later" and "it's out of scope" are not acceptable for correctness or security.
+3. **The Worker's rebuttals** — `## Review Response — Round N` sections in `plan.md`, or, during
+   SPEC, the `## Spec Review Response — <TASK-ID>, Round N` sections of the governing spec — only
+   your task's, since one spec serves several tasks. Judge each on its merits; accept only genuinely
+   sound reasoning. "We can address this later" and "it's out of scope" are not acceptable for
+   correctness or security. In SPEC, such a section's `### Observations` subsection is station (1)
+   of the observation channel: read it as the Worker's observations, not as rebuttals.
 4. **Phase-specific material**:
    - `SPEC` → the spec file under `spec/` that the task references, plus the ROADMAP task it serves.
    - `PLAN` → `plan.md` only; no code exists yet.
@@ -70,8 +92,10 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
      is one line under `### Observations`, `- unaccounted: <repo>: <path>` — its diff not read, no
      owner named, never staged; the report does not by itself change the verdict. One attribution,
      from the artifacts alone and never on a gitlink: a reported `<path>` string that occurs in a
-     `progress.md` entry led by `CODE` (entries lead with their phase; SPEC and PLAN entries name
-     files the Worker read, not code it wrote) is reported as *the manifest omits a path the
+     `progress.md` `CODE DONE` entry or a `CODE NOTE WRITTEN` entry naming the path (`worker.md`
+     Step 4; an untyped entry led `CODE`, written before entries carried a type, counts as before —
+     a `START` is intent, other `NOTE`s observe others' edits, and SPEC and PLAN entries name files
+     the Worker read, not code it wrote) is reported as *the manifest omits a path the
      Worker's own log names* — **Critical**, answered by adding the row or by showing the entry
      recorded an observation, not an edit. On approval, copy the `unaccounted:` lines into
      `handoff.md` `## Review Notes` (one line, `none` when there are none) — the Orchestrator logs
@@ -167,6 +191,12 @@ exists: rewrite it in place, under the same `N`, and say so in the report and in
 
 - The caching strategy works for now but won't scale past ~10k entries. Worth revisiting if the dataset grows.
 
+## Verification
+<CODE: every command you ran — each affected module's test suites and `/verify` — with its outcome,
+e.g. "<module> <test command>: pass; /verify (e2e): 5 passed".
+SPEC or PLAN: the line `No runtime check applies to a <PHASE> review.`, then each read-only check
+you ran and its result, or `none`.>
+
 ## Previous Round Follow-Up
 <Only if round > 1>
 - Round 1, Finding 3: ✅ Addressed — null check added
@@ -196,9 +226,18 @@ acceptably rebutted, and the artifact is production-worthy for its phase: a `SPE
 consistent, complete, and verifiable; a `PLAN` is sound; `CODE` is correct, secure, readable, and
 scoped. Do not approve because it reads fine — you must have actively hunted for problems.
 
-`handoff.md` is written **only when approving `phase: CODE`** — that is the single point where the
+On approval, `handoff.md` is written **only for `phase: CODE`** — that is the single point where the
 task is actually complete. Approving `SPEC` or `PLAN` just advances the pipeline:
-set `status.md` to `DONE` and stop.
+set `status.md` to `DONE` and stop. (A `BLOCKED` verdict writes `handoff.md` in any phase, below.)
+
+**`## Observations` — station (2) of the observation channel (`SKILL.md`)**, in both `handoff.md`
+templates. Copy every bullet of `plan.md`'s `## Observations for Future Tasks` **verbatim**; drop one
+only by writing in its place `- dropped: <the bullet's first words> — <reason>`. Then add the bullets
+of this review's own `### Observations` other than its `- unaccounted:` lines, each ending
+`(Reviewer)`. Earlier rounds' `### Observations` are your memory (Step 1.2), not transcribed. With no
+`plan.md` (a SPEC-phase block) the section is the one line
+`none — SPEC phase; observations are in the governing spec's response section`; with nothing to
+carry, `none`.
 
 For `CODE`, write `handoff.md`:
 
@@ -214,13 +253,14 @@ For `CODE`, write `handoff.md`:
 <Bullet list of key changes>
 
 ## Verification
-<What you ran to prove the change works and the outcome — the full test suites for each
-affected module and `/verify`, e.g. "<module> <test command>: pass; /verify (e2e): 5 passed". This
-must show a green `/verify`; the Orchestrator will not commit without it.>
+<This round's review `## Verification` section, copied verbatim, so the two cannot differ. It must
+show a green `/verify`; the Orchestrator will not commit without it.>
 
 ## Review Notes
-<Any observations for the maintainer, including accepted tradeoffs; the sweep's `unaccounted:` lines
-on one line, or `none`>
+<Accepted tradeoffs and review caveats; the sweep's `unaccounted:` lines on one line, or `none`>
+
+## Observations
+<Station (2), as above>
 ```
 
 The commit message follows Conventional Commits and is a **condensed** version of the summary —
@@ -252,8 +292,23 @@ converge); the task fundamentally can't proceed (missing requirements, architect
 irreconcilable disagreement); or `phase: SPEC` needs more than 5 genuine product decisions
 (`SPEC_TOO_AMBIGUOUS` — too vague to automate, the human should reshape the spec).
 
-Write `handoff.md` with the latest plan, all unresolved findings and disagreements, and a clear
-statement of what the human must decide. Then `status.md`:
+Write `handoff.md` — your block explanation, the one the Orchestrator quotes to the user and copies
+into the run digest. `plan.md` is not copied; it stays where it is:
+
+```markdown
+# Task Handoff: <TASK-ID> (BLOCKED)
+
+## Decision Needed
+<What the human must decide or clear, with the options — and the disagreement behind it, if any>
+
+## Unresolved Findings
+<Each open finding of this round, by number, one line each>
+
+## Observations
+<Station (2), as above>
+```
+
+Then `status.md`:
 
 ```
 BLOCKED
@@ -278,3 +333,6 @@ ends; it is your completion signal.
   escalating to a human beats approving broken or insecure code.
 - **Don't ignore previous rounds.** An unaddressed, unrebutted finding gets escalated, not dropped.
 - **Don't write vague findings.** Location, specific problem, concrete suggestion — always.
+- **Don't write any other file into the task directory.** Only your review file, `status.md` and
+  `handoff.md` belong there; scratch scripts, fixtures and command output go to a scratchpad or temp
+  directory outside it.

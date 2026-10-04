@@ -13,8 +13,12 @@ then fix it in advance.
 to end across every phase and round. It commits your work once a Reviewer approves it, and it reads
 `status.md` the moment your session ends to decide what happens next. You never talk to it directly
 and it never sees your reasoning: files in `.agents/sdlc/tasks/<TASK-ID>/` are the entire channel
-between you. It is not the user — it cannot answer questions mid-session, so anything you need
-decided goes in writing, into the artifacts.
+between you. It is not the user — it cannot answer questions mid-session. So what you cannot
+proceed without, you stop on: `BLOCKED`, reason `NEEDS_HUMAN_DECISION` (or the listed reason that
+fits), with the question as your block explanation (Step 2). What you noticed and may not act on goes
+to the observation channel (`SKILL.md`), station (1): one bullet under `plan.md`'s
+`## Observations for Future Tasks` (in the SPEC phase, the spec section `worker-spec.md` names) — it
+never blocks.
 
 ## Step 0: Pre-flight
 
@@ -51,8 +55,9 @@ decided goes in writing, into the artifacts.
    changes on a first dispatch, and it takes positive evidence — an `## Interruptions` entry in
    `orchestrator-notes.md` naming your phase. No entry, no revival: your own judgement that a
    session probably died here is not evidence. With an entry, reconcile the tree against
-   `progress.md` before you touch anything — what they account for is yours to continue; anything
-   else has unknown provenance: re-verify it from scratch or set `BLOCKED` via Step 5 and stop.
+   `progress.md` before you touch anything — what its own-phase `DONE` entries account for is yours
+   to continue; a path a `NOTE WRITTEN` entry names is yours but re-verified before anything builds
+   on it; anything else has unknown provenance: re-verify it from scratch or set `BLOCKED` via Step 5 and stop.
    **Never delete or revert it**: an unexpected file may be a parallel session's uncommitted work,
    which cannot be undone, while stopping costs one round-trip.
 
@@ -109,6 +114,26 @@ signal.
 a human invoked you directly. Report that and stop: write no `status.md`, create no directory. This
 is not a block; you leave no artifact at all.
 
+**Then read the Orchestrator's notes**, the moment you have found `status.md` and before you write
+it or do any phase work: `## Binding directives`, `## Carry-forwards` and `## Interruptions` of
+`orchestrator-notes.md` in the task directory. `## Handshake creation record` and `## Log` are the
+Orchestrator's own. The notes are created with the handshake, so `status.md` present and the notes
+absent means the task was not set up by the Orchestrator: report it and stop, writing nothing. In
+`## Binding directives`, only the lines below the last line matching `^- run [0-9]{8}T[0-9]{6}Z$`
+are in force (a section with none is read as it stands); `SKILL.md` loop step 1, *What each section
+holds*, defines the rest. Precedence is by provenance:
+
+- A **user decision** in force (`source: user`, or in a section with no separator, the user's words
+  or a pointer to them) binds you over `plan.md`, the ROADMAP entry and the governing spec, whether
+  it narrows, widens or alters the scope as written. Do not re-litigate it. In the SPEC phase, fold
+  it into the entry or your spec appendix, so the committed record agrees with it.
+- Any other line — a run option the user never set, anything in `## Carry-forwards` — is context
+  only and never authorises a deviation from the entry or the spec. Where it seems to, the entry and
+  spec govern, and you record the discrepancy on the observation channel.
+- Block `NEEDS_HUMAN_DECISION` only for two user decisions in force that cannot both be satisfied,
+  or a user decision that contradicts a Non-goal of the governing spec or a rule in the project's
+  rules files (Step 0.3).
+
 A `dispatched.md` beside it is the Orchestrator's in-flight marker and lock — **not yours**: never
 read, write, or delete it.
 
@@ -126,10 +151,14 @@ updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
-When you block instead — Step 0's dirty tree, Step 1's unmet dependency, or any other stop this
-protocol tells you to record — go through Step 5: the manifest first, then this template — the same
-five keys with `BLOCKED` on the first line and a sixth `reason:` key, drawn from the canonical
-block-reason list in `SKILL.md`:
+When you block instead — Step 0's dirty tree, Step 1's unmet dependency, a decision you cannot
+proceed without, or any other stop this protocol tells you to record — first write your block
+explanation: one `progress.md` entry (Step 4) led `<PHASE> NOTE BLOCKED <reason>:` stating what the
+human must decide or clear — the question and its options, or for `DIRTY_WORKING_TREE` the
+repository and the paths. It is the only home of your explanation: the Orchestrator quotes it in its
+report and the run digest, and `status.md` keeps only the `reason:` token. Then go through Step 5:
+the manifest, then this template — the same five keys with `BLOCKED` on the first line and a sixth
+`reason:` key, drawn from the canonical block-reason list in `SKILL.md`:
 
 ```
 BLOCKED
@@ -165,21 +194,45 @@ Your session can end without warning. An API session limit kills you mid-tool-ca
 message, no summary, nothing written back. Everything held only in your context is gone. Only files
 survive, so keep `progress.md` in the task directory current as you work.
 
-**Read it first.** `progress.md` accumulates across the whole task, so every entry carries its
-phase. Entries under a phase **earlier** than yours are history — useful background, nothing more.
-Entries under **your own** phase mean a previous Worker in this phase was killed: those are the
-only trustworthy account of what actually landed, so start from there instead of redoing finished
-work, and re-verify anything in the tree they do not mention.
-
-**Append an entry the moment a unit of work is genuinely finished** — a plan step complete, a
-migration validated, a suite green. Not when you are about to start one. Lead every entry with its
-phase:
+**Every entry carries its phase and a type**, in this one shape:
 
 ```
-- 2026-04-27T21:52:00Z — CODE step 3/9 done: added the new table's migration; migration validation green.
-- 2026-04-27T22:04:00Z — CODE step 4/9 done: rebuild() captures the instant before the index read.
-- 2026-04-27T22:09:00Z — CODE: wrote the recorded-response fixture for the detail endpoint. WRITTEN, UNVERIFIED — successor must re-capture it from a real run before touching production code.
+- <timestamp> — <PHASE> <TYPE> <text>
 ```
+
+`<TYPE>` is one of three, each with what a reader may rely on it for:
+
+- `DONE` — a unit of work genuinely finished, with the evidence it finished: a plan step complete, a
+  migration validated, a suite green. It is the only type a successor may treat as landed work.
+- `START` — what you are about to attempt, and in what order. Optional; orientation only, never
+  evidence that anything landed — a successor re-verifies in the tree anything it names.
+- `NOTE` — an observation about the run: a foreign edit, a sibling session, your block explanation
+  (`<PHASE> NOTE BLOCKED <reason>: <text>`, Step 2). Evidence neither that work landed nor that it
+  did not. Work you wrote but have not verified is never `DONE`: it is a `NOTE` in the one fixed form
+  `<PHASE> NOTE WRITTEN <path>: <text>`, which says the path was written by this task and must be
+  re-verified before anything builds on it. An adjacent defect you noticed is not a `NOTE` — it goes
+  to the observation channel (`SKILL.md`).
+
+```
+- 2026-04-27T21:41:00Z — CODE START step 3/9: the new table's migration, then rebuild() (step 4).
+- 2026-04-27T21:52:00Z — CODE DONE step 3/9: added the new table's migration; migration validation green.
+- 2026-04-27T22:04:00Z — CODE DONE step 4/9: rebuild() captures the instant before the index read.
+- 2026-04-27T22:09:00Z — CODE NOTE WRITTEN src/test/fixtures/detail-response.json: recorded-response fixture for the detail endpoint — successor must re-capture it from a real run before touching production code.
+- 2026-04-27T22:15:00Z — CODE NOTE BLOCKED DIRTY_WORKING_TREE: repository `.`, src/pricing/Fees.kt modified and not in the manifest or progress.md.
+```
+
+**Read it first.** `progress.md` accumulates across the whole task. Entries under a phase
+**earlier** than yours are history — useful background, nothing more. Under **your own** phase,
+`DONE` entries are the account of what actually landed: start from there instead of redoing finished
+work, and re-verify anything in the tree they do not mention. `START` and `NOTE` entries are
+orientation; a `NOTE WRITTEN` path is re-verified before use. Whether a predecessor in your phase was
+killed is decided by Step 0's `## Interruptions` rule, never by the mere presence of own-phase
+entries — a cleared block's `NOTE BLOCKED` is not a death. Entries written before typed entries
+existed carry no type and are read under the old contract: an own-phase entry is an account of what
+landed unless it says it is unverified.
+
+**Append a `DONE` entry the moment a unit of work is genuinely finished** — not when you are about
+to start one; that is what `START` is for.
 
 **Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
 `progress.md`, and on any line you add on your own initiative — is the stdout of
@@ -196,12 +249,15 @@ and a bare `date` emits the host's local zone wearing a `Z` where a reader expec
 entries have been observed running non-monotonically and drifting tens of minutes, which makes this
 file useless for the one job it has: telling a successor what actually landed, and in what order.
 
-Append only, never rewrite. One line per entry: what completed, and the evidence it completed. A
-file you created but have not verified is **not** a finished unit — if you record it at all, mark
-it unverified in those words, because your successor will otherwise trust it and build on a guess.
+Append only, never rewrite. One line per entry. A file you created but have not verified is **not**
+a finished unit — if you record it at all, it is a `NOTE WRITTEN` entry, because your successor will
+otherwise trust it and build on a guess.
 
-This file exists for recovery. It is not for the Reviewer and does not replace `plan.md` or your
-written responses to findings.
+This file exists for recovery, and it has three readers: a successor Worker (above); the CODE
+Reviewer, which attributes an unrowed path to you when a `CODE DONE` or `CODE NOTE WRITTEN` entry
+names it (`reviewer.md` Step 1.4); and the Orchestrator, rebuilding after a death and quoting your
+`NOTE BLOCKED` entry as your block explanation. It does not replace `plan.md` or your written
+responses to findings.
 
 ## Step 5: Update status — your LAST action
 
@@ -263,7 +319,8 @@ one — only this phase's prefix counts; same count and same stop as Step 2. Fir
 1, after the first review round 2, and so on.
 
 If you are ending in `BLOCKED` rather than `AWAITING_REVIEW`, use the `BLOCKED` template in Step 2 —
-the same keys plus `reason:`, drawn from the canonical list in `SKILL.md`. Those two are the only
+the same keys plus `reason:`, drawn from the canonical list in `SKILL.md` — after your
+`NOTE BLOCKED` entry and the manifest, in that order. Those two are the only
 statuses a Worker session ends on; `IN_PROGRESS` from Step 2 is the only other one you ever write,
 and each of the three has a template.
 
@@ -272,9 +329,13 @@ and each of the three has a template.
 - **Don't commit.** Leave changes in the working tree for `git diff`.
 - **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
 - **Don't start a new task** when you were asked to address findings.
-- **Don't fix bugs you found in adjacent code.** Note them in `plan.md` under
-  `## Observations for Future Tasks` and tell the user at the end of the session. Unauthorized
-  changes fail reviews.
+- **Don't fix bugs you found in adjacent code.** Note each as one bullet in `plan.md` under
+  `## Observations for Future Tasks` — station (1) of the observation channel (`SKILL.md`), which
+  the Reviewer carries into `handoff.md` and the Orchestrator into the run digest the user reads.
+  Unauthorized changes fail reviews.
+- **Don't write any other file into the task directory.** Only the files the Artifact Protocol table
+  in `SKILL.md` assigns you belong there; scratch scripts, fixtures and test output go to a
+  scratchpad or temp directory outside it.
 - **Don't write defensive code for impossible conditions.** If a value is guaranteed non-null,
   don't null-check it. Guarding against what the system's invariants forbid signals that you don't
   understand the invariants.

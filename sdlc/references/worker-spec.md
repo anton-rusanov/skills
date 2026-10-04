@@ -20,9 +20,16 @@ testable one. Match the spec's existing voice and structure — you are editing 
 will use, not pasting review text into it.
 
 **Path B — Rebut it.** If the finding is wrong or the wording is already correct, add a
-`## Spec Review Response — Round N` section **to the spec file** explaining why. Substantive
+`## Spec Review Response — <TASK-ID>, Round N` section **to the spec file** explaining why — qualified
+by the task, since one spec can govern several. Substantive
 reasoning only: "I disagree" and "out of scope" are not acceptable against genuine ambiguities,
 contradictions, or unverifiable criteria — those must be fixed.
+
+**Record what you noticed.** Anything outside the task's scope that you may not act on goes as one
+bullet under a `### Observations` subsection of your own `## Spec Review Response — <TASK-ID>, Round N`
+section (add the section if you have no rebuttal to put in it). With no `plan.md` in this phase, that
+is station (1) of the observation channel (`SKILL.md`): the next SPEC Reviewer reads it with the
+spec, and the approval commit carries it. It never blocks.
 
 **Record what you guessed.** For any gap you closed by inference where another reading was
 plausible, add a one-line entry to an `## Assumptions` section in the spec: what you assumed and
