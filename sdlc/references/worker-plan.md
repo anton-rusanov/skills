@@ -26,6 +26,19 @@ idea from a runner-up onto the winner — and say why. This comparison becomes t
 section's "Alternatives you considered" below; the Reviewer should be able to see you considered
 real alternatives, not just the one you happened to think of first.
 
+## Recommendations the SPEC review left open
+
+On a spec-governed task, before you write the plan in round 1, read the approving SPEC review — the
+highest-`N` `spec-review-round-N.md` — for the Recommendations open at its approval. They stand in
+two places of that one file, and you open no earlier round: every row of its `### Recommendations`
+table (round `<N>`, the row's own number), and every line of its `## Previous Round Follow-Up` that
+is marked ❌ and begins `- Round <M>, Finding <k>:` (round `<M>`, number `<k>`). Answer each in
+`plan.md` under `## Carried Recommendations — SPEC round <N>`, one item each, keyed
+`SPEC round <M> #<k>`, fixed or rebutted. A SPEC Recommendation is decided in the plan or rebutted
+there, never by a spec edit. The PLAN Reviewer marks each answer in its first round
+(`reviewer.md` Step 4). With nothing open, or on a task no spec governs, the plan has no such
+section.
+
 ## Plan dimensions
 
 Work through every dimension below **before** writing `plan.md`, and again as your gate before
@@ -139,8 +152,9 @@ you cannot proceed without is a block, not an observation (`worker.md`, Who the 
 ```
 
 A Reviewer who never saw your reasoning must be able to judge whether the approach is sound from
-this alone. **50–150 lines** is the healthy range: under 50 usually means under-specified, over 150
-usually means you are writing implementation detail that belongs in the code.
+this alone. Plans for typical tasks run about **150–300 lines** (the median core plan in this
+skill's corpus is about 237). The range describes typical complexity and is not a review criterion:
+a Reviewer never raises a finding on a plan's length.
 
 ## Addressing PLAN-phase review findings
 

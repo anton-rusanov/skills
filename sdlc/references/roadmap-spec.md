@@ -73,7 +73,7 @@ continuation) is never a field line. Its paths are the distinct `spec/…` token
 line cut at its first space followed by `(`:
 
 ```bash
-sed -n "${tl},${th}p" ROADMAP.md | grep '^\*\*Spec:\*\*' | sed 's/ (.*//' \
+sed -n "${tl},${th}p" ROADMAP.md | grep -E '^\*\*Spec:\*\*' | sed 's/ (.*//' \
   | grep -o -E 'spec/[^][()[:space:]`]+' | sed 's/[.,;]$//' | sort -u
 ```
 

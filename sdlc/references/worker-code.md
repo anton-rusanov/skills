@@ -4,6 +4,19 @@ Follow the project's own development workflow (`dev-flow.md` or equivalent) if i
 shape: **Atomic** work (typo/docs/config) is a direct edit → verify → done; **Structural** work
 (logic/features) goes through the TDD loop below.
 
+## Recommendations the PLAN review left open
+
+In round 1, before you write code, read the approving PLAN review — the highest-`N`
+`plan-review-round-N.md` — for the Recommendations open at its approval. They stand in two places of
+that one file, and you open no earlier round: every row of its `### Recommendations` table (round
+`<N>`, the row's own number), and every line of its `## Previous Round Follow-Up` that is marked ❌
+and begins `- Round <M>, Finding <k>:` (round `<M>`, number `<k>`). A follow-up line that begins
+with another phase's name, `- SPEC round <M> #<k>:`, is not counted: a Recommendation carried from
+the SPEC phase and marked ❌ there is already a row of that table. Answer each in `plan.md` under
+`## Carried Recommendations — PLAN round <N>`, one item each, keyed `PLAN round <M> #<k>`, fixed in
+what you deliver or rebutted. The CODE Reviewer marks each answer in its first round (`reviewer.md`
+Step 4). With nothing open there is no such section.
+
 ## TDD loop
 
 Tests are not an afterthought — writing them first forces you to define the contract before the
@@ -65,6 +78,8 @@ channel (`SKILL.md`), which carries it to the user through `handoff.md` and the 
   failed, why, and on which input — enough to diagnose from the log alone. Never log credentials,
   tokens, or PII.
 - **Magic values** get a name; non-obvious logic gets a comment explaining *why*, not *what*.
+- **Money** takes the exact numeric type the project mandates. If it mandates `BigDecimal` (check the
+  README/domain rules), floating point is a correctness bug, not a style choice.
 
 ## Documentation
 
@@ -94,7 +109,9 @@ tradeoff you accept. Not acceptable: "I disagree" (no reasoning); "we can addres
 correctness or security, later means broken code ships); "it's out of scope" (if it's in code you
 touched, you own it); "it works" (working is not the standard).
 
-**These cannot be rebutted — fix them:** correctness failures (logic errors, unhandled error paths,
+**These cannot be rebutted — fix them** (when the finding carries a citation; a Critical whose
+Location carries none is answered as `worker.md` Step 3 says, and may be rebutted on that ground
+alone): correctness failures (logic errors, unhandled error paths,
 wrong edge-case behavior); security vulnerabilities (injection, auth bypass, credential exposure —
 "unlikely to be exploited" is not a defense); test-suite failures; violations of hard project rules
 (monetary precision, layering invariants). Recommendation-level findings (style, naming,

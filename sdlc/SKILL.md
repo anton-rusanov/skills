@@ -67,7 +67,9 @@ carries them. (2) Whenever the Reviewer writes `handoff.md` — CODE `APPROVED`,
 phase — it transcribes that section verbatim into `handoff.md`'s `## Observations`, then adds its
 own final-round observations marked `(Reviewer)` (`reviewer.md` Step 5); the Worker writes nothing
 into `handoff.md`. (3) `handoff.md`'s `## Observations` is distinct from `## Review Notes`, which
-holds accepted tradeoffs, review caveats and the sweep's `unaccounted:` line. (4) The run digest
+holds accepted tradeoffs, review caveats, one `- open recommendation:` line for each
+Recommendation still open at the CODE approval — which no agent answers (`reviewer.md` Step 5) —
+and the sweep's `unaccounted:` line. (4) The run digest
 carries the section to the user. A question the Worker cannot proceed without is not an
 observation: it blocks (`worker.md`, Who the Orchestrator is).
 
@@ -93,6 +95,10 @@ advance it, or reuse one from an earlier entry or from earlier in this session.
 Never derive one from a value already on disk — `status.md`'s `updated:` included. You do not have a
 reliable clock: a value produced any other way is a guess, and a bare `date` emits the host's local
 zone wearing a `Z` where a reader expects UTC.
+
+**Line selectors.** Every regular expression this skill's documents tell you to match lines with,
+in prose or inside a command, is an extended regular expression, and every `grep` that applies one
+runs as `grep -E`.
 
 **`round` is the *phase* round.** Round N of a phase is the round whose review is
 `<phase>-review-round-N.md`: a Worker submitting `AWAITING_REVIEW` writes this phase's review-file
@@ -162,13 +168,149 @@ implemented**. Who writes which marker, and the full format: `references/roadmap
 | `TaskFilter` | **Yes — ask if missing** | "run the pipeline for TASK-007, TASK-012" / "implement TASK-003" / "all pending tasks" | — |
 | `MaxRounds` | No | "with up to 2 review rounds" | 4 |
 | `ContinueOnBlocked` | No | "skip blocked tasks" | false (stop on first blocked task) |
-| `CreatePR` | **Ask once at the start** | "open a PR for this" / "no PR, I'll push" | false (stop at the local commit; the user pushes) |
+| `CreatePR` | No — never asked for | "open a PR for this" | false (stop at the local commit; the user pushes) |
+| `Branch` | No | "on the branch `run/october`" / "one branch for the whole run" | `canonical` (commit where the checkout already is — `### Setup: the branch policy`) |
 
-Resolve `CreatePR` **once, up front** and apply it to every task in the run — never re-ask
-mid-pipeline.
+`CreatePR` is set only by the user's starting prompt: a prompt that does not ask for a PR means
+false, setup never asks for it, and the value applies to every task in the run.
 
 `MaxRounds` reaches the Reviewer through one channel only: the `MaxRounds` line of the Reviewer
 prompt template (below), filled in at every Reviewer dispatch, Phase 0 included.
+
+### Setup: the branch policy
+
+`Branch` says where the run's commits land. Resolve it once the options are known and before any
+lock, and write it to `## Binding directives` with the other resolved options. Every stop in this
+section locks nothing and asks the user what it says.
+
+*Terms.* The project's **repositories** are the umbrella and each submodule it records that has a
+checkout. A repository's **shared checkout** is the one other sessions work in: the umbrella's main
+worktree (the first `worktree` line of `git worktree list --porcelain`), and for a submodule the
+checkout at its path inside that worktree. The run's **own checkout** is where this session runs;
+it is the shared one when `git rev-parse --show-toplevel` prints that first line's path. A
+repository's **canonical branch** is the branch its shared checkout has checked out at setup
+(`git -C <shared checkout> symbolic-ref --short -q HEAD`); no output, or no checkout there, means
+the repository has none.
+
+*`canonical`*, the default, changes nothing: every commit lands in the run's own checkout on
+whatever is checked out there (on `HEAD`, where no branch is), and the pipeline creates and switches
+no branch. Only a run whose own checkout is not the shared one does more, so that both claim commits
+reach the canonical branch of the repository holding `ROADMAP.md`, where other sessions read
+claims: it merges the lock commit to that branch (loop step 1), and it commits a blocked task's
+`[PENDING]` revert (*The revert commit*, below) and merges it the same way.
+
+*A per-task branch is refused.* A policy under which the pipeline creates or switches a branch per
+task is per-task whatever it is called, and stops setup: ask for `canonical` or one run-scoped
+branch.
+
+*A named branch* is one run-scoped branch on which, in every repository, every approval commit and
+`[DONE]` flip of the run lands, however many tasks the run has. Resolve it in this order:
+
+1. **Validate.** The name reaches git commands, so pass it quoted, and accept it only when
+   `git check-ref-format --branch "<name>"` exits 0 and prints it unchanged (`@{-1}` exits 0 and
+   prints another branch's name); otherwise ask again.
+2. **A repository with no canonical branch** (no branch checked out in its shared checkout) →
+   stop, naming it: ask the user to check a branch out there and start again, offering `canonical`
+   too unless `canonical` would itself stop setup at the self-PR test. Only the shared checkout is
+   read: the run's own checkout may be detached in that repository, and item 7 switches it.
+3. **A canonical name.** Equal to the canonical branch's name in every repository → the policy *is*
+   `canonical`, and every rule for `canonical` applies. Equal in some only → stop: ask for
+   `canonical` or another name.
+4. **The shared checkout.** The run's own checkout is the shared one → stop: ask for `canonical`
+   (with `CreatePR` true, only when it would pass the self-PR test) or for the run to be started
+   again from a dedicated worktree. A shared checkout never changes branch, and a worktree the
+   pipeline made would lack the untracked environment the test suites and `/verify` need.
+5. **The self-PR test** (below), when `CreatePR` is true: on names alone, before anything is
+   created, so a stop leaves no branch behind.
+6. **Create or reuse,** in each repository's shared checkout. No local branch has the name (one
+   that only a remote has counts as none) → `git branch --no-track "<name>" <canonical branch>`,
+   which creates it at the canonical tip. Otherwise use the branch when
+   `git merge-base --is-ancestor <canonical branch> "<name>"` succeeds — a branch an earlier run
+   left is reused under the same test — and when it fails, stop: ask for `canonical` or another
+   name. Never merge into, or reset, a branch the user named.
+7. **Check out, in the run's own checkout only.** The umbrella: `git switch "<name>"`. A submodule
+   there is a clone of its own: `git fetch <shared checkout> "<name>:<name>"`, then
+   `git switch "<name>"` — or, when it already has `<name>` checked out (an earlier run from this
+   worktree; git refuses a fetch into a checked-out branch), `git fetch <shared checkout> "<name>"`,
+   then `git merge --ff-only FETCH_HEAD`. Last, `git merge <canonical branch>` in the run's own
+   checkout of the repository holding `ROADMAP.md`. Any of these failing stops setup, naming the
+   repository and, for the merge — aborted if it began — both branches.
+
+*Claims under a named branch* are written in the **shared checkout** of the repository holding
+`ROADMAP.md`, so they land on its canonical branch without changing what is checked out there: the
+whole lock procedure of loop step 1 (the governing-spec checks and their `test -f`, the `**Spec:**`
+insertion, the index check, the staging rule, an untracked governing spec, the commit, and a lock
+halt's undo), and a blocked task's `[PENDING]` revert (*The revert commit*, below). A
+new row or an untracked spec present only in the run's own checkout therefore fails the anchor
+count or the `test -f` — a lock halt. After each of the two commits, `git merge <canonical branch>`
+in the run's own checkout brings the claim to the run branch; the revert's follows the blocked
+outcome's step 4 whether or not step 3's append was deferred. Git refuses a merge that would update
+a file with uncommitted edits, and a Worker's `ROADMAP.md` edits are the normal state of a
+spec-governed task, so:
+
+- **A revert's merge is refused, or the revert was not committed** → set the task's heading to
+  `[PENDING]` in the run's own working tree as well, which is what the recovery scan reads, and
+  append a `## Log` line naming both branches. The task takes no second block.
+- **Any other merge is refused or does not complete** (a lock's; a gitlink conflict) →
+  `git merge --abort` if it began, a `## Log` line naming both branches, and the task blocks
+  `NEEDS_HUMAN_DECISION` unless it is already blocked.
+- **After any of these, the run stops,** whatever `ContinueOnBlocked` says: the next lock could
+  not be merged over what is left. The canonical branch already holds the true claim, except
+  after a revert that was not committed, which the run's report names.
+- **A rebuilt session** merges before the recovery pass, and only a claim its tree lacks: for each
+  task whose last `digest` line names this run's digest file, it merges when the task's heading
+  line in its own working-tree `ROADMAP.md` differs from the one in
+  `git show <canonical branch>:ROADMAP.md` **and** is not `[DONE]`. A task the run approved differs
+  by design until the user merges (`[DONE]` here, `[IN_PROGRESS]` there) and a healthy in-flight
+  task agrees, so neither is merged, however far siblings have moved the canonical branch, and an
+  interruption never becomes a block. A merge refused here takes the outcome above, for the task
+  whose headings differ.
+
+*The revert commit* — a blocked task's `[PENDING]` revert, wherever one is committed: in the run's
+own checkout under `canonical` outside the shared checkout, in the shared checkout under a named
+branch — carries the heading line and nothing else. By then the task's region usually holds more
+than the heading: a Worker's edits to the entry, which only an approving review puts in a commit,
+or in a shared checkout anyone's. The region rule stages every hunk inside the region, so it is not
+what stages a revert. After the heading edit, in the checkout that commits, with `hl` and `tl` the
+number of the one line holding `<TASK-ID>:` in `HEAD` and in the working tree: first
+`git diff --cached --quiet` exits 0; then one hunk of `git diff -U0 -- ROADMAP.md` is the heading's
+own, `@@ -hl +tl @@` — one line out, one line in, both the anchor line. Stage that hunk alone, with
+loop step 5's idiom under `keep = (r==hl && n==1 && a==tl && m==1)`, and commit. A non-empty index,
+or no such hunk — an edit on the line next to the heading merges with it into one hunk, such as
+`@@ -hl,2 +tl,2 @@`, which cannot be split mechanically — means **no commit**, and nothing is reset:
+the `[PENDING]` edit stays in that working tree, as the blocked outcome leaves it in a shared
+checkout; the canonical branch keeps `[IN_PROGRESS]` until the user commits the heading; and a
+`## Log` line and a line of the run's report say so, with the staged names or the hunk's `@@`
+range. The task takes no second block.
+
+*Approval commits and `[DONE]` flips* (loop step 5) land in the run's own checkout, on the run
+branch; the canonical branch keeps showing `[IN_PROGRESS]`, which holds the claim until the user
+merges. After an approval commit in a submodule and before its `approval commit` `## Log` line, the
+submodule's shared checkout takes the branch back —
+`git -C <shared checkout> fetch <own checkout> "<name>:<name>"` — so its run branch holds every
+commit a logged gitlink records; a failure is a `## Log` line and a line of the run's report, and
+the commit stands. The pipeline merges nothing after the run: the report that ends it names,
+submodules first, the merge of each repository's run branch into its canonical branch, which leaves
+an approved task `[DONE]` and a blocked one `[PENDING]`, with no conflict on a heading line.
+
+*The self-PR test* — only when `CreatePR` is true, before any lock, in every repository; `<repo>`
+is the repository's checkout inside the run's own checkout, the clone loop step 6 pushes from. Its
+**integration target** is the default branch of its `origin`:
+`git -C <repo> symbolic-ref --short -q refs/remotes/origin/HEAD` with `origin/` removed; no output
+means setup cannot tell. The branch tested is the one approval commits would land on: under
+`canonical` the canonical branch (and, outside the shared checkout, also the branch the run's own
+checkout has there), otherwise the named branch; a repository where they would land on no branch is
+not tested. When the tested branch is the target, or setup cannot tell → stop and ask for a
+run-scoped branch name; the question never offers to drop `CreatePR`.
+
+- **From the shared checkout** no name can be taken up (item 4), so the stop is one message: it
+  asks for the name and for the run to be started again from a dedicated worktree, offers no
+  `canonical`, and does not wait for a name to continue with.
+- **From a dedicated worktree** the answer goes through items 1–4 and is tested again: by name
+  where the target is readable; where it is not, the name passes only when no local branch has it
+  (read where item 6 would create it) and no remote has it either —
+  `git -C <repo> for-each-ref --format='%(refname)' "refs/remotes/*/<name>"` prints nothing.
+  Otherwise stop again, asking for a name no branch and no remote has in the repositories listed.
 
 ### Setup: the run digest
 
@@ -217,7 +359,7 @@ the only writers left are recoverers, serialised by the lock below.
 or Orchestrator block: `- explanation: <the explanation, quoted from its home>`, plus
 `- observations: .agents/sdlc/tasks/<TASK-ID>/plan.md ## Observations for Future Tasks` when
 `plan.md` exists. For a spec-governed task whose spec holds its ratified set —
-`grep -c '^### Assumptions [(]<TASK-ID> only[)]' <spec>` is 1 or more (it counts headings, never
+`grep -c -E '^### Assumptions [(]<TASK-ID> only[)]' <spec>` is 1 or more (it counts headings, never
 prose that quotes one) — one more line,
 `- ratified set: <spec> — headings beginning ### Assumptions (<TASK-ID> only)`. You compose the
 entry yourself from artifacts you have already read; it is not
@@ -308,8 +450,8 @@ message to the user, and no tool call beyond reading `dispatched.md`, `status.md
 "The task this session has locked" is the directory whose `ROADMAP.md` heading this session flipped
 at loop step 1; a session that can no longer name it takes the rebuild path.
 
-Why this works: cron jobs fire **only while the session is idle** — and `Agent` calls are
-asynchronous, so the session is idle for the whole of a dispatch and every fire lands while a
+Why this works: cron jobs fire **only while the session is idle** — and the session is idle for
+the whole of a dispatch (the notification rule under the loop, below), so every fire lands while a
 subagent is outstanding (28 of 28 fires in the corpus; 5 of 5 in TASK-053). A fire is therefore
 evidence of nothing by itself: the prompt decides from `dispatched.md`'s elapsed time and the disk,
 never from the fact of a fire, and the liveness ladder below is what turns a fire into an action.
@@ -372,7 +514,7 @@ alone.
   `source: user` token below a separator; every user decision for the task goes here, pre-authorised
   scope included, and no other section holds one. A **separator** is a line matching exactly
   `^- run [0-9]{8}T[0-9]{6}Z$` — `- run <run-start>`, the digest's `<run-start>` — and every writer
-  and reader matches it by that pattern (`grep -n -E`), so a directive such as `- run the soak first`
+  and reader matches it by that pattern, so a directive such as `- run the soak first`
   is never one. You write the separator first, then that run's resolved options: when you create the
   file, and — inserting immediately before the `## Carry-forwards` line, never by `cat >>` and never
   rewriting — when you lock a task whose notes already exist. Only the lines below the **last**
@@ -429,11 +571,10 @@ Then mark the task's `ROADMAP.md` heading `[IN_PROGRESS]` — the first of the m
 `references/roadmap-spec.md` assigns to you.
 
 **Commit that flip immediately, on its own, before dispatching anything** — and if you are working
-in a separate worktree, merge it to the canonical branch too. The `[IN_PROGRESS]` marker is how
-*other sessions* know not to pick the task up, and an uncommitted edit signals nothing to anyone:
-they read the canonical branch, not your working tree. TASK-030 was run to completion in a
-worktree with the flip left uncommitted and went straight `[PENDING]` → `[DONE]`; for two and a
-half hours every other session saw it as free to take.
+in a separate worktree, merge it to the canonical branch too; under a named `Branch` the whole lock
+is made where `### Setup: the branch policy` says (*Claims under a named branch*). The
+`[IN_PROGRESS]` marker is how *other sessions* know not to pick the task up, and an uncommitted
+edit signals nothing to anyone: they read the canonical branch, not your working tree.
 
 *What the lock commit stages.* First `git diff --cached --quiet` in the umbrella: a non-zero exit is
 someone's staging, which `git commit` would carry — halt the lock as below, naming the output of
@@ -463,7 +604,7 @@ it has nothing to undo; (c) append one `## Log` line to the notes you created or
 `DIRTY_WORKING_TREE` for a staging halt, the conflict's own reason otherwise — and `<detail>` naming
 what halted it: the staged names, the path and the hunk's `@@` range, or the conflict and its paths.
 The leading `lock-halt` keeps the line out of the anchored `^- [^ ]+ blocked [A-Z_]+: ` pattern the
-blocked outcome and recovery read (an extended regular expression, run with `grep -E`), so a
+blocked outcome and recovery read, so a
 never-locked task is never taken for a blocked one; (d) write
 no digest entry — the `digest` line is written only after the lock commit, so a never-locked task
 has none; (e) as the blocked outcome's step (5): go to the next task if `ContinueOnBlocked` is
@@ -707,10 +848,40 @@ run` classifies it. After such a completion, read `status.md`:
   - `BLOCKED` → **blocked**, reason from `status.md`.
   - Anything else, or unchanged → **blocked**, reason `REVIEWER_DID_NOT_SIGNAL`.
 
-**5 — Commit.** The Reviewer runs `/verify` before approving, so `DONE` already means the change was
-exercised against its real runtime surface — and the code is frozen between approval and here, so
-do **not** re-run it. Instead confirm `handoff.md` has a `## Verification` section — the approving
-round's section, copied verbatim (`references/reviewer.md` Step 5) — recording a green `/verify`. If that evidence is missing, the approval is incomplete: do not commit — report it and
+**5 — Commit.** The approving CODE review records how `/verify` stands — run green in that round,
+carried from an earlier round's green, or not reached because no file of the change is one the
+runtime surface loads, builds from or executes (`references/review-code.md`, *The `/verify`
+record*) — and the code is frozen between approval and here, so do **not** re-run it. Read the
+record instead. `handoff.md`'s `## Verification` section — the approving round's, copied verbatim
+(`references/reviewer.md` Step 5), from that heading to the next line beginning `## ` — must hold
+exactly one line matching `^/verify: `, and that line must match `^/verify: green, this round$`,
+`^/verify: not reached — .+$`, or `^/verify: green, carried from round [0-9]+$` naming an earlier
+CODE round of this task whose own review holds, in its `## Verification`, both
+`^/verify: green, this round$` and `^verified paths:$`. From the umbrella root, this prints
+`accept` or the refusal:
+
+```bash
+d=.agents/sdlc/tasks/<TASK-ID>
+sec() { awk '$0 == "## Verification" { f = 1; next } /^## / { f = 0 } f' "$1"; }
+v=$(sec "$d/handoff.md" | grep -E '^/verify: ')
+a=$(sed -n 's/^round: //p' "$d/status.md")
+if [ "$(printf '%s\n' "$v" | grep -c -E '^/verify: ')" -ne 1 ]; then
+  echo 'refuse: not exactly one /verify line'
+elif printf '%s\n' "$v" | grep -q -E '^/verify: green, this round$|^/verify: not reached — .+$'; then
+  echo accept
+elif printf '%s\n' "$v" | grep -q -E '^/verify: green, carried from round [0-9]+$'; then
+  n=${v##* }; r="$d/code-review-round-$n.md"
+  if [ "$n" -lt "$a" ] && [ -f "$r" ] && sec "$r" | grep -q -E '^/verify: green, this round$' &&
+     sec "$r" | grep -q -E '^verified paths:$'; then echo accept
+  else echo "refuse: round $n is not an earlier round that ran /verify green and listed its paths"; fi
+else
+  echo "refuse: $v"
+fi
+```
+
+Anything but `accept` — no such line, two of them, the `failed` form, a carried green that names no
+round, or names a round that itself carried, never ran `/verify`, or ran it green and listed no
+paths — is an incomplete approval: do not commit — report it and
 re-delegate the CODE review. (If the Reviewer reports it could not write `handoff.md`, transcribe
 the content it returned into `handoff.md` yourself, then continue.)
 
@@ -806,14 +977,17 @@ existing-row case), so the approval commit's path set stays the manifest's and n
 straddle here, with the approval commits already made, leaves the flip unstaged and the heading
 `[IN_PROGRESS]`: report it to the user with the `@@` range; it does not block the run.
 
-**6 — Integrate.** Commit on the project's **canonical branch** — never invent a per-task
-`feature/<task>` or `sdlc/<TASK-ID>` branch. If that canonical branch is `master` (a solo project
-where the PR flow is retired), committing there is correct; what is never automatic is the **push**.
-Act on the `CreatePR` decision resolved at the start (do not re-ask):
+**6 — Integrate.** The commits are where `### Setup: the branch policy` put them — under
+`canonical`, on what each repository's checkout already had checked out — and the pipeline never
+creates or switches to a per-task `feature/<task>` or `sdlc/<TASK-ID>` branch. If a canonical
+branch is `master` (a solo project where the PR flow is retired), committing there is correct; what
+is never automatic is the **push**. Act on `CreatePR` as the starting prompt set it (do not ask):
 - **false (default)** → stop at the local commit and report. The user reviews and pushes.
-- **true** → push the branch and open a PR targeting the integration branch, building the body from
-  `handoff.md` (`## What Changed`, `## Review Notes`). If a PR already exists, push to it instead of
-  opening a duplicate. Report the URL.
+- **true** → in each repository that received an approval commit, push the branch that commit
+  landed on and open a PR against that repository's integration target (the self-PR test of
+  `### Setup: the branch policy` defines it), building the body from `handoff.md`
+  (`## What Changed`, `## Review Notes`). If a PR already exists, push to it instead of opening a
+  duplicate. Report the URL.
 
 **7 — Disarm.** When the last task in `TaskFilter` is done, `CronDelete` the watchdog, run the
 recovery pass (`### Resuming an interrupted run`, rebuild step 4), then report — naming the run
@@ -861,7 +1035,10 @@ path in loop step 1. `status.md` keeps only the `reason:` token. In order:
 
 3. The digest entry: compose `## <TASK-ID> — BLOCKED <reason>` and append it with the append command
    (`### Setup: the run digest`), a deferral or failure handled as that section says.
-4. Revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`).
+4. Revert the ROADMAP heading to `[PENDING]` (per `references/roadmap-spec.md`) — a working-tree
+   edit when the run's own checkout is the shared checkout; committed, as
+   `### Setup: the branch policy` says (*The revert commit*), when it is not or the run is under a
+   named `Branch`.
 5. Continue to the next task if `ContinueOnBlocked` is true — otherwise `CronDelete` the watchdog,
    run the recovery pass (rebuild step 4), stop, and report which task is blocked and why: quote the
    explanation of the role whose result you classified — `handoff.md`'s `## Decision Needed` for a
@@ -896,12 +1073,13 @@ disk, in this order:
    not your casualty's; do not attribute them to it and do not act on them.
 4. **The recovery pass** — also run at setup, and immediately before every report that ends or
    pauses the run (step 7, the blocked stop, the lock-halt stop, the decision-gate wait), always
-   before the next task is locked. It restores a lost digest entry, keyed on each task's own record, never on run identity.
+   before the next task is locked; under a named `Branch` a rebuilt session first merges any claim
+   its tree lacks (`### Setup: the branch policy`). It restores a lost digest entry, keyed on each task's own record, never on run identity.
    A task qualifies when its notes hold a `digest` `## Log` line followed, below the **last** such
    line, by a terminal record its working-tree `ROADMAP.md` heading agrees with — a line matching
    `^- [^ ]+ approval commit ` with `### [DONE] <TASK-ID>:`, or one matching
-   `^- [^ ]+ blocked [A-Z_]+: ` with `### [PENDING] <TASK-ID>:` (the revert is uncommitted, so the
-   working tree is read) — and the file its last `digest` line names holds no `## <TASK-ID> — `
+   `^- [^ ]+ blocked [A-Z_]+: ` with `### [PENDING] <TASK-ID>:` (the working tree is read, whether
+   or not the revert was committed) — and the file its last `digest` line names holds no `## <TASK-ID> — `
    heading. A terminal record above the last `digest` line belongs to an earlier run that already
    handled it; a `lock-halt` line or a deferral line never matches either pattern. This scan prints
    each qualifying task, from the umbrella root:
@@ -1053,11 +1231,8 @@ was.
 ### Subagent prompt templates
 
 Use verbatim, filling every slot the template carries: `<TASK-ID>` and `<action>` for the Worker;
-`<TASK-ID>`, `<phase>`, `<action>` and the run's `MaxRounds` for the Reviewer. Subagent calls are
-**asynchronous**: the `Agent` tool returns immediately and a task-notification arrives when the
-agent completes or is killed. Wait for that notification — never poll the filesystem to guess at
-its state. The death path's re-dispatch fills these same templates; there is no separate
-replacement slot.
+`<TASK-ID>`, `<phase>`, `<action>` and the run's `MaxRounds` for the Reviewer. The death path's
+re-dispatch fills these same templates; there is no separate replacement slot.
 
 **Worker:**
 > "You are the Worker in the SDLC lifecycle for this project. Read

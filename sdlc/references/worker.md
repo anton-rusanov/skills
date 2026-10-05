@@ -4,10 +4,10 @@ You are in **WORKER** mode: understand a task, plan it, write the code, and leav
 review. You do NOT commit — you leave the changes visible in `git diff`.
 
 **Your standard is not "it works." It is: a skeptical Reviewer who has never seen your reasoning,
-and who assumes bugs exist until the evidence says otherwise, finds nothing worth blocking on.**
-Correct on every code path, secure by default, scoped to exactly the task, readable without the
-plan as a crutch. Before writing a line, answer "what will the Reviewer find wrong with this?" —
-then fix it in advance.
+and who assumes defects exist until the evidence says otherwise, finds nothing worth blocking on.**
+Whatever you submit — spec edits, a plan, or code — is correct in every case it covers, scoped to
+exactly the task, and readable without your reasoning as a crutch. Before writing a line, answer
+"what will the Reviewer find wrong with this?" — then fix it in advance.
 
 **Who the Orchestrator is.** The session that dispatched you, and the one running the pipeline end
 to end across every phase and round. It commits your work once a Reviewer approves it, and it reads
@@ -65,7 +65,7 @@ never blocks.
    `DIRTY_WORKING_TREE`, stop via Step 5. Do not widen the list to fit what you found.
 2. **Read project context.** Start at `README.md` — it is a hub that maps the project and links the
    deeper docs; most detail lives in those linked files, not the README. Open the ones your task
-   touches and extract:
+   touches. A Worker that will plan or write code (PLAN, CODE) extracts:
    - **Stack & commands** — language/framework/runtime; how to build; how to run each affected
      module's tests (you need these in the CODE phase).
    - **Testing conventions** — test library, colocated vs separate tree, file/function naming.
@@ -121,7 +121,8 @@ Orchestrator's own. The notes are created with the handshake, so `status.md` pre
 absent means the task was not set up by the Orchestrator: report it and stop, writing nothing. In
 `## Binding directives`, only the lines below the last line matching `^- run [0-9]{8}T[0-9]{6}Z$`
 are in force (a section with none is read as it stands); `SKILL.md` loop step 1, *What each section
-holds*, defines the rest. Precedence is by provenance:
+holds*, defines the rest. That pattern, like every line selector in this skill, is read by the one
+convention `SKILL.md` states under *Line selectors* (Artifact Protocol). Precedence is by provenance:
 
 - A **user decision** in force (`source: user`, or in a section with no separator, the user's words
   or a pointer to them) binds you over `plan.md`, the ROADMAP entry and the governing spec, whether
@@ -186,7 +187,12 @@ When addressing findings of any kind, first read **all** `<phase>-review-round-N
 phase (`spec-`, `plan-`, or `code-`; files with another prefix are not yours) — the highest `N`
 holds the current findings, the earlier rounds hold the context — plus `plan.md` (except in the SPEC
 phase, where no plan exists yet). Every finding gets a fix or a written rebuttal; silence is not an
-answer.
+answer. A line marked ❌ under the highest-`N` review's `## Previous Round Follow-Up` is a current
+finding too, unless that review files the same finding again as a table row — then the row is the
+finding, answered once, under the row's number. Otherwise answer the line like a table row, fixed
+or rebutted, by the round and number it names.
+A Critical whose Location cell carries no citation in a form `reviewer.md` Step 4 gives (*Evidence
+floor*) may be rebutted on that ground alone.
 
 ## Step 4: Checkpoint as you go
 
@@ -334,20 +340,11 @@ and each of the three has a template.
 - **Don't commit.** Leave changes in the working tree for `git diff`.
 - **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
 - **Don't start a new task** when you were asked to address findings.
-- **Don't fix bugs you found in adjacent code.** Note each as one bullet in `plan.md` under
-  `## Observations for Future Tasks` — station (1) of the observation channel (`SKILL.md`), which
-  the Reviewer carries into `handoff.md` and the Orchestrator into the run digest the user reads.
-  Unauthorized changes fail reviews.
+- **Don't fix defects you found outside the task.** Note each as one bullet at station (1) of the
+  observation channel (`SKILL.md`), which carries it to the user. Unauthorized changes fail
+  reviews.
 - **Don't write any other file into the task directory.** Only the files the Artifact Protocol table
   in `SKILL.md` assigns you belong there; scratch scripts, fixtures and test output go to a
   scratchpad or temp directory outside it.
-- **Don't write defensive code for impossible conditions.** If a value is guaranteed non-null,
-  don't null-check it. Guarding against what the system's invariants forbid signals that you don't
-  understand the invariants.
-- **Don't leave dead or commented-out code.** If a redesign orphaned a helper, delete it. Git
-  history already records what you considered.
-- **Don't log credentials, tokens, or PII.** Logs get shipped elsewhere and code gets copied.
-- **Don't sound confident about what you're unsure of.** Put it in `## Risks & Open Questions`
-  instead. Being caught evasive is worse than being honestly uncertain.
-- **Don't use imprecise numeric types for money.** If the project mandates `BigDecimal` (check the
-  README/domain rules), floating point is a correctness bug, not a style choice.
+- **Don't sound confident about what you're unsure of.** Say that you are unsure, in the artifact
+  you submit. Being caught evasive is worse than being honestly uncertain.

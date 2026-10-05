@@ -34,7 +34,9 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    was not set up by the Orchestrator: report it and stop, writing nothing. In
    `## Binding directives`, only the lines below the last line matching `^- run [0-9]{8}T[0-9]{6}Z$`
    are in force (a section with none is read as it stands); `SKILL.md` loop step 1, *What each
-   section holds*, defines the rest. Precedence is by provenance. A **user decision** in force
+   section holds*, defines the rest. That pattern, like every line selector in this skill, is read
+   by the one convention `SKILL.md` states under *Line selectors* (Artifact Protocol). Precedence is
+   by provenance. A **user decision** in force
    (`source: user`, or in a section with no separator, the user's words or a pointer to them) binds
    you over `plan.md`, the ROADMAP entry and the governing spec: a deviation it authorises is not a
    finding — cite the line instead of filing one, and do not re-litigate it. Any other line — a run
@@ -63,10 +65,14 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    things that sound reasonable but are never justified.
 2. **All previous review files for this phase** — `<phase>-review-round-N.md`, prefixed with your
    phase's lowercase name (`spec-`, `plan-`, or `code-`); files with another prefix belong to
-   another phase and are not your memory. This is your memory across sessions. Anything you flagged
-   before and that is still unaddressed gets escalated, not dropped. Read each round's
+   another phase and are not your memory. This is your memory across sessions. A Critical you
+   flagged before that is still unaddressed gets escalated, not dropped. A Recommendation is never
+   reclassified as Critical for being unanswered or rebutted — only a ground that would have made it
+   Critical when first filed does that — and the ones still open when a review approves have a
+   reader (Step 5, *Open at approval*). Read each round's
    `## Verification` too, as the record of what earlier rounds established — never as credit for your
-   own run, which you make independently every round. One exception: in the replace
+   own run, which you make independently every round; the one carry is the `/verify` green a CODE
+   round may take from an earlier round under `review-code.md`. One exception: in the replace
    state Step 2 names, `<phase>-review-round-N.md` for the round you are dispatched on is a dead
    predecessor's unreviewed partial work, not your memory — your context is rounds 1 to N−1, and
    you rewrite file N from scratch.
@@ -74,11 +80,19 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    SPEC, the `## Spec Review Response — <TASK-ID>, Round N` sections of the governing spec — only
    your task's, since one spec serves several tasks. Judge each on its merits; accept only genuinely
    sound reasoning. "We can address this later" and "it's out of scope" are not acceptable for
-   correctness or security. In SPEC, such a section's `### Observations` subsection is station (1)
+   correctness or security. A rebuttal that rests on a Critical carrying no citation (`worker.md`
+   Step 3) is answered in the review you are writing, one of two ways: mark the finding ❌ and file
+   it again as a Critical row of this round, cited as Step 4's *Evidence floor* requires, or mark it
+   🤝 and drop it. In SPEC, such a section's `### Observations` subsection is station (1)
    of the observation channel: read it as the Worker's observations, not as rebuttals.
 4. **Phase-specific material**:
    - `SPEC` → the spec file under `spec/` that the task references, plus the ROADMAP task it serves.
-   - `PLAN` → `plan.md`; no code exists yet.
+   - `PLAN` → `plan.md`; no code exists yet. In round 1 on a spec-governed task, also the approving
+     SPEC review — the highest-`N` `spec-review-round-N.md`, the one file of another phase you read
+     — for the Recommendations open at its approval: every row of its `### Recommendations` table,
+     and every line of its `## Previous Round Follow-Up` marked ❌ that begins
+     `- Round <M>, Finding <k>:`. You mark the Worker's answer to each (Step 4, *Previous Round
+     Follow-Up*).
    - `CODE` → the path rows of `changed-files.md`, the Worker's manifest, and only those: per
      repository, `git -C <repo> diff --stat -- <paths>` for the shape, then
      `git -C <repo> diff -- <paths>` read line by line; for a row ending `(anchor: <text>)`,
@@ -102,6 +116,13 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
      recorded an observation, not an edit. On approval, copy the `unaccounted:` lines into
      `handoff.md` `## Review Notes` (one line, `none` when there are none) — the Orchestrator logs
      the list from there.
+
+     In round 1, also the approving PLAN review — the highest-`N` `plan-review-round-N.md`, the one
+     file of another phase you read — for the Recommendations open at its approval: every row of
+     its `### Recommendations` table, and every line of its `## Previous Round Follow-Up` marked ❌
+     that begins `- Round <M>, Finding <k>:`. A follow-up line there that begins with another
+     phase's name (`- SPEC round <M> #<k>:`) is not counted: its ❌ is already a row of that table.
+     You mark the Worker's answer to each (Step 4, *Previous Round Follow-Up*).
 
    On a spec-governed task, PLAN and CODE also read the spec's body plus this task's own
    `## Spec Review Response — <TASK-ID>, …` sections (with any `## Ratified Decisions — <TASK-ID>`),
@@ -187,13 +208,13 @@ exists: rewrite it in place, under the same `N`, and say so in the report and in
 
 | # | Location | Finding | Suggestion |
 |---|----------|---------|------------|
-| 1 | Foo.kt:42 | NPE when config is absent — `getenv()` returns null but code calls `.uppercase()` directly | Use `?: ""` default or throw explicit config error at startup |
+| 1 | src/config/Foo.kt:42 | NPE when config is absent — `getenv()` returns null but code calls `.uppercase()` directly | Use `?: ""` default or throw explicit config error at startup |
 
 ### Recommendations (should fix)
 
 | # | Location | Finding | Suggestion |
 |---|----------|---------|------------|
-| 2 | Bar.kt:18 | Variable `x` — name doesn't convey purpose | Rename to `retryCount` or similar |
+| 2 | src/retry/Bar.kt:18 | Variable `x` — name doesn't convey purpose | Rename to `retryCount` or similar |
 
 ### Observations (for future consideration)
 
@@ -204,12 +225,15 @@ present, in the shapes `review-spec.md` (*Both sets, every round*) gives.>
 
 ## Verification
 <CODE: every command you ran — each affected module's test suites and `/verify` — with its outcome,
-e.g. "<module> <test command>: pass; /verify (e2e): 5 passed".
+e.g. "<module> <test command>: pass", and the one line beginning `/verify: ` in a form
+`review-code.md` gives (*The `/verify` record*), with its `verified paths:` list when `/verify` ran
+green this round.
 SPEC or PLAN: the line `No runtime check applies to a <PHASE> review.`, then each read-only check
 you ran and its result, or `none`.>
 
 ## Previous Round Follow-Up
-<Only if round > 1>
+<The lines the *Previous Round Follow-Up* paragraph below calls for; omit the section when it calls
+for none>
 - Round 1, Finding 3: ✅ Addressed — null check added
 - Round 1, Finding 5: ❌ Still present — Worker argued [reason], but [counter-reason]
 - Round 1, Finding 7: 🤝 Accepted Worker's rationale — not a real issue
@@ -220,22 +244,81 @@ project rule; must be fixed before approval. *Recommendation* — reduces qualit
 maintainability; the Worker needs a convincing rationale to decline. *Observation* — style
 preference or future concern; no fix required.
 
-**A test the approved plan or spec committed to (e.g. a named acceptance criterion) that the
-implementation omitted is always Critical — never a Recommendation.** "The isolated pieces are
-tested and compose", "covered transitively", and "the behavior is correct so the test is redundant"
-are not acceptable rebuttals: a committed test is a contract, and untested integrated behavior is
-exactly where latent bugs hide. Block until the committed test exists and passes.
-
 Every finding must be **specific** (location, exact problem) and **actionable** (concrete
 suggestion). "This could be better" is not a finding.
+
+**Evidence floor.** In every phase, the Location cell of every Critical row carries at least one
+citation in one of three forms:
+
+- **(a) line** — `<path>:<line>` or `<path>:<line>-<line>`.
+- **(b) heading** — `<path>` followed by one heading line of that file, quoted exactly, in
+  backticks, with its `#` marks: ``spec/x.md `## Requirements` ``. The heading occurs exactly once
+  in the file (`grep -c -F -x -- '<heading line>' <path>` is 1). One that occurs more than once is
+  cited by line instead, and so is one that itself holds a backtick or a `|`: the backtick would
+  split the quotation, and a `|` ends the table cell.
+- **(c) output** — `output: finding <#>`, naming a line `#### Output — finding <#>` in this review
+  file, placed below the Critical table and followed by a fenced block whose first line is the
+  command you ran and whose remaining lines are its output. The `####` line and both fence lines
+  begin at column one, and every line between the fences is indented four spaces: no pasted line
+  then begins at column one, so output that holds a `## ` line, or any other line this protocol
+  selects by an anchored pattern, changes no section's extent and no count.
+
+In (a) and (b) the path is written bare or in a backtick pair of its own (`` `spec/x.md`:12 ``,
+`` `spec/x.md` `## Requirements` ``), and a form (a) citation may stand whole in one pair
+(`` `spec/x.md:12` ``); the spellings are the same citation. The path is read from the
+umbrella root or from the root of one of the task's repositories — the umbrella and each repository
+a row of `changed-files.md` names, and in PLAN and CODE each one the plan's `## Impact Map` names —
+and must name exactly one existing file, holding the cited lines. A path that resolves from more
+than one root is written from the umbrella root when that makes it unique; when it still does not,
+cite by form (c) and paste the lines. A finding about something missing cites the place it belongs.
+The Worker may rebut a Critical that carries no such citation on that ground alone (`worker.md`
+Step 3), and Step 1.3 says how you answer.
+
+**Previous Round Follow-Up.** The section holds one line per finding you mark — ✅ addressed, ❌
+still present, 🤝 rationale accepted — keyed by the round that filed the finding and its number:
+
+- *Round 2 and later:* one line, `- Round <M>, Finding <k>: …`, for every row of the previous
+  round's Critical and Recommendations tables and for every line that round's own follow-up marked
+  ❌ without filing it again as a row. A Recommendation you mark ❌ is not filed again as a row in this phase: it keeps its round and
+  number, the ❌ line is the current finding, the Worker answers it by that round and number
+  (`worker.md` Step 3), and the next round marks that answer.
+- *Round 1 of PLAN or CODE, after an approving review ended the previous phase:* one line,
+  `- <PHASE> round <M> #<k>: …` with the previous phase's name, for every Recommendation open at
+  that approval (Step 1.4 says where that review holds them). You mark the answer the Worker gave
+  under `## Carried Recommendations — <PHASE> round <N>` in `plan.md`. ✅ and 🤝 end the
+  Recommendation. One you mark ❌ — a missing answer included — is filed again as a row of this
+  review's Recommendations table and is from then on a Recommendation of this phase like any other.
+- *Otherwise* — round 1 with no approving review of a previous phase, or none of its
+  Recommendations open — the section is omitted.
 
 ## Step 5: Verdict
 
 ### APPROVED → status `DONE`
-All critical findings resolved (or none were worth blocking on), recommendations addressed or
-acceptably rebutted, and the artifact is production-worthy for its phase: a `SPEC` is unambiguous,
-consistent, complete, and verifiable; a `PLAN` is sound; `CODE` is correct, secure, readable, and
-scoped. Do not approve because it reads fine — you must have actively hunted for problems.
+All critical findings resolved (or none were worth blocking on), and the artifact is
+production-worthy for its phase: a `SPEC` is unambiguous, consistent, complete, and verifiable; a
+`PLAN` is sound; `CODE` is correct, secure, readable, and scoped. Do not approve because it reads
+fine — you must have actively hunted for problems. A Recommendation never on its own makes a verdict
+non-approving.
+
+**Open at approval.** A Recommendation still open when you approve gets a reader, so none needs a
+withheld approval to stay alive. Before you write an approving verdict, list the Recommendation rows
+of every earlier round of your phase (you read those files at Step 1.2) and take each one whose
+latest mark under a `## Previous Round Follow-Up` is ❌, or which no later round marks. Give each
+exactly one line in this review, of one of two kinds. The first is a follow-up line keyed by its
+own round and number, which is the line Step 4 already calls for where it calls for one: ✅ or 🤝
+when you find the Recommendation answered, which ends it, and ❌ when it is not. The second closes
+it yourself: a bullet under `### Observations`,
+`- closed: round <M> #<k> — <one-clause reason>`. That bullet is the only way an approving Reviewer
+closes a Recommendation; none is dropped without it. The Recommendations **open at approval** are
+then readable from this one review, with no other file opened: every row of its
+`### Recommendations` table, and every line of its `## Previous Round Follow-Up` marked ❌ that
+begins `- Round <M>, Finding <k>:`. A ❌ line that begins with the previous phase's name marks a
+Recommendation carried from that phase; it is already a row of this review's table and is not
+counted a second time. Each open Recommendation is carried onward the same way, whichever round
+filed it: after a `SPEC` or `PLAN` approval the next phase's first-round Worker answers it
+(`worker-plan.md`, `worker-code.md`) and that phase's first-round Reviewer marks the answer (Step
+4); after a `CODE` approval it is one line of `handoff.md`'s `## Review Notes`, below, which no
+agent answers.
 
 A `SPEC` review with a non-empty `## Open Decisions` is never APPROVED. Its `## Assumed Decisions`
 never stops an approval, at round `MaxRounds` as at any other: an approving SPEC review with decided
@@ -269,11 +352,14 @@ For `CODE`, write `handoff.md`:
 <Bullet list of key changes>
 
 ## Verification
-<This round's review `## Verification` section, copied verbatim, so the two cannot differ. It must
-show a green `/verify`; the Orchestrator will not commit without it.>
+<This round's review `## Verification` section, copied verbatim, so the two cannot differ. It
+carries the one `/verify: ` line the Orchestrator's commit gate reads (`review-code.md`, *The
+`/verify` record*); the Orchestrator will not commit on a missing, failed or malformed one.>
 
 ## Review Notes
-<Accepted tradeoffs and review caveats; the sweep's `unaccounted:` lines on one line, or `none`>
+<Accepted tradeoffs and review caveats; each Recommendation open at approval as one line,
+`- open recommendation: round <M> #<k> — <the finding, in one line>` — the run digest carries these
+to the user and no agent answers them; the sweep's `unaccounted:` lines on one line, or `none`>
 
 ## Observations
 <Station (2), as above>
@@ -352,7 +438,9 @@ ends; it is your completion signal.
 - **Don't write any `ROADMAP.md` marker** — `roadmap-spec.md` says who does.
 - **Don't approve because it's the last round (`MaxRounds`).** If critical issues remain, BLOCK —
   escalating to a human beats approving broken or insecure code.
-- **Don't ignore previous rounds.** An unaddressed, unrebutted finding gets escalated, not dropped.
+- **Don't ignore previous rounds.** An unaddressed, unrebutted Critical gets escalated, not
+  dropped; an open Recommendation is carried as Step 5 says and never reclassified as Critical for
+  being unanswered or rebutted.
 - **Don't write vague findings.** Location, specific problem, concrete suggestion — always.
 - **Don't write any other file into the task directory.** Only your review file, `status.md` and
   `handoff.md` belong there; scratch scripts, fixtures and command output go to a scratchpad or temp

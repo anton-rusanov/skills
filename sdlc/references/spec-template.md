@@ -5,11 +5,8 @@ project's spec-authoring step, a SPEC Worker closing findings (`worker-spec.md`)
 checking one (`review-spec.md`). It fixes the sections a spec has, what may be written in each, and
 where the decisions made while hardening a spec are recorded.
 
-**Line selectors.** Every "a line matching `…`" in this file, and each of them another file of this
-skill restates, reads the same as a basic and as an extended regular expression, so `grep`,
-`grep -E` and awk select the same lines: a literal parenthesis is written `[(]` or `[)]`, and a
-repetition `[0-9][0-9]*`, never with `+` or `{m,n}`. The scope rule's pattern is the one exception:
-it is stated as the `grep -E` command it runs as.
+**Line selectors.** Every "a line matching `…`" in this file is read by the one convention
+`SKILL.md` states under *Line selectors* (Artifact Protocol).
 
 ## The skeleton
 
