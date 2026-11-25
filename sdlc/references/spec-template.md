@@ -108,36 +108,6 @@ scheme-less short `host:port`, a single-quoted compact pair such as `'ratio':1`,
 Symbols, placement choices and a bare file name with no directory and no line cannot be detected by
 a pattern, so they stay with the Reviewer's reading.
 
-## The legacy rule
-
-Specs written before this template existed are not rewritten to it.
-
-- **The cut-off `T`** is the author time of the skill commit that added this file, read in the skill's
-  own repository: `git -C <skill repo> log --diff-filter=A --format=%at -- sdlc/references/spec-template.md | tail -1`.
-  Author time survives rebase and cherry-pick; committer time does not.
-- **When `T` cannot be computed** — the command fails or prints nothing (a skill installed as a plain
-  copy, or this file not yet committed), or the skill repository is shallow
-  (`git -C <skill repo> rev-parse --is-shallow-repository` prints `true`, where the graft commit
-  "adds" every file and `T` reads late) — no text is legacy: everything is held in full. A SPEC
-  Reviewer that applies this fallback records it under its review's `### Observations`. The cost is a
-  finding the author rebuts by the original commit, never a silent pass.
-- **Structure is judged per file.** A spec whose adding commit has an author time before `T`
-  (`git log --diff-filter=A --format=%at -- <spec> | tail -1`) has a legacy body, which is never
-  restructured to the skeleton.
-- **The scope rule is judged per line.** A spec line is legacy when
-  `git blame -M --line-porcelain -- <spec>` (working tree included) gives it an `author-time` before
-  `T`; a scope departure on a legacy line is at most an Observation, never a finding. Every other
-  line is held in full, whatever the file's age: a new appendix, a task's `### Assumptions (<TASK-ID> only)`
-  subsection inside a legacy body, a requirement rewritten inside an old body — each blames as after
-  `T` or as "Not Committed Yet". Text inherits nothing from the file it sits in.
-- **An entry's acceptance criterion** is a line matching `^- ` inside the task's ROADMAP region, after
-  its line matching `^\*\*Acceptance criteria:\*\*`, plus the lines that follow it up to, not
-  including, the next line that is blank or matches `^- ` or `^\*\*`. It is legacy when every one of
-  its lines, by `git blame -M --line-porcelain -- ROADMAP.md` (working tree included), has an
-  `author-time` before `T`. Any other criterion — written after `T` and committed at approval, or
-  changed by a SPEC Worker and so still uncommitted — is held in full. `-M` keeps a line moved within
-  the file attributed to the commit that wrote it, so relocating an old entry does not make it new.
-
 ## The ratified set
 
 Every call made while a spec is hardened ends up in the spec, in full text, so the approval commit
@@ -188,12 +158,11 @@ that quotes a heading never counts.
   body has a line matching `^## Assumptions` takes every subsection at the end of that section, before
   its next line matching `^## `. The author's own assumptions are items written directly under
   `## Assumptions`, before any task subsection; they belong to no task's set.
-- **Every other spec** — named by more than one row, or a legacy body with no `## Assumptions` — takes
-  it in the task's appendix, and its body stays unchanged. A SPEC Worker's subsection goes inside its
-  own `## Spec Review Response — <TASK-ID>, Round N` section, headed
-  `### Assumptions (<TASK-ID> only) — added in round M`, `M` being the round it submits (its
-  `status.md` `round:`). An approving Reviewer's goes at end of file,
-  under a `## Ratified Decisions — <TASK-ID>` heading it writes first (every time, a round-1 approval
+- **Every other spec** takes it in the task's appendix, and its body stays unchanged. A SPEC
+  Worker's subsection goes inside its own `## Spec Review Response — <TASK-ID>, Round N` section,
+  headed `### Assumptions (<TASK-ID> only) — added in round M`, `M` being the round it submits (its
+  `status.md` `round:`). An approving Reviewer's goes at end of file, under a
+  `## Ratified Decisions — <TASK-ID>` heading it writes first (every time, a round-1 approval
   included), headed `### Assumptions (<TASK-ID> only) — transcribed from spec-review-round-N`.
 
 A subsection holds entries only — no preamble, no closing prose — and it is the last thing in the

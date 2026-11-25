@@ -6,10 +6,8 @@ must build exactly what is written and nothing more. Findings here are gaps in t
 code — phrase each as the concrete clarification or addition the spec needs.
 
 **Before the dimensions, read `spec-template.md`.** It fixes a spec's sections, the scope rule and
-where the ratified set goes. Text written after the template's cut-off is held to it in full; a
-structural departure of a legacy body, or a scope departure on a legacy line, is at most one bullet
-under your review's `### Observations`, never a finding (the template's legacy rule decides which is which, including
-when the cut-off cannot be computed).
+where the ratified set goes. The spec, and a spec-governed entry's acceptance criteria, are held to
+it in full, whatever their age.
 
 ## Clarity & ambiguity
 - Is every requirement precise enough that two engineers would build the same thing? Flag any
@@ -37,13 +35,11 @@ when the cut-off cannot be computed).
   testable: "works correctly" is not; "returns 422 with an error body when the symbol is unknown"
   is.
 - For every criterion, can you describe a concrete passing/failing test? If not, flag it.
-- Run the **different-file test** of `spec-template.md` on every criterion — the spec's and, on a
-  spec-governed task, the ROADMAP entry's: *would this still be satisfiable if the implementer chose
-  a different file?* The template's pattern is an aid for finding the sites a regular expression can
-  see; symbols, placement choices and a bare file name are found by reading. A criterion made
-  testable by naming an implementation site is itself a finding, and its remedy is the observable
-  outcome the site stood for — never deleting the criterion. The same holds for a site anywhere else
-  in an outcome section (`## Value`, `## Requirements`, `## Assumptions`).
+- Run the **different-file test** of `spec-template.md` (*The scope rule*) on every criterion — the
+  spec's and, on a spec-governed task, the ROADMAP entry's — with that section's pattern to help you
+  find the sites. A criterion that fails the test is a finding, with the remedy that section gives;
+  the same holds for a site anywhere else in an outcome section (`## Value`, `## Requirements`,
+  `## Assumptions`).
 
 ## Scope & feasibility
 - Is the scope bounded? Flag scope creep and open-ended "and anything related".
@@ -96,8 +92,7 @@ matching `^## ` or to end of file, and it is empty when its first non-blank line
 ```
 
 - **Asked calls** go in `## Open Decisions`: a crisp question, 2–4 concrete options, and your
-  **recommended default** (your best guess, so the user can just confirm). `Resolution` stays blank —
-  the Orchestrator fills it from the user's answer and the Worker reads it back.
+  **recommended default** (your best guess, so the user can just confirm). `Resolution` stays blank.
 - **Decided calls** go in `## Assumed Decisions`: the decision, the answer you took, a one-clause
   rationale. `Resolution` stays blank unless the user overturns the call at the gate.
 - A round lists only calls that no earlier round's file lists. Carry every call the previous SPEC
@@ -125,17 +120,9 @@ review file's row nor a SPEC Worker's response backs, and no stray line. Any mis
 
 **Transcription on approval.** When your verdict is APPROVED and your `## Assumed Decisions` is not
 `None.`, copy its rows into the spec after this review file is written and before `status.md` reads
-`DONE`. Put them in the location `spec-template.md` names for an approving Reviewer, one numbered
-entry per row in this form, cell text copied unedited:
-
-```markdown
-k. <Decision cell> — <Answer taken cell>.
-   Rationale: <Rationale cell>
-   Provenance: assumed.
-   Source: spec-review-round-N, Assumed Decisions #k.
-```
-
-`N` is this review's round and `k` the row's `#`. The subsection's heading is
-`### Assumptions (<TASK-ID> only) — transcribed from spec-review-round-N`; in the appendix placement it
-sits under a `## Ratified Decisions — <TASK-ID>` heading you write first at end of file. This is the
-only spec text a Reviewer writes.
+`DONE`: one numbered entry per row, in the fixed form and at the location `spec-template.md` (*The
+ratified set*) gives for a Reviewer's transcription, `N` being this review's round and `k` the row's
+`#`. The subsection's heading is
+`### Assumptions (<TASK-ID> only) — transcribed from spec-review-round-N`; in the appendix placement
+it sits under a `## Ratified Decisions — <TASK-ID>` heading you write first at end of file. This is
+the only spec text a Reviewer writes.

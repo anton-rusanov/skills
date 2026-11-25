@@ -5,9 +5,8 @@ writing code. The output is an improved spec file under `spec/`, left unsubmitte
 `plan.md` exists yet and you write none.
 
 Read every `spec-review-round-N.md` (highest N = current findings, earlier rounds for context) and
-the spec file the task references — that file is what you edit. Read `spec-template.md` first: new
-text you write is held to its skeleton and its scope rule, and a legacy body is never restructured
-to it (its legacy rule).
+the spec file the task references — that file is what you edit. Read `spec-template.md` first: the
+spec is held to its skeleton and its scope rule.
 
 **First, apply the human's decisions.** In the latest `spec-review-round-N.md`, a filled-in
 `Resolution` cell is a call the user already made through the Orchestrator's decision gate — in
@@ -39,11 +38,9 @@ by the task, since one spec can govern several. Substantive
 reasoning only: "I disagree" and "out of scope" are not acceptable against genuine ambiguities,
 contradictions, or unverifiable criteria — those must be fixed.
 
-**Record what you noticed.** Anything outside the task's scope that you may not act on goes as one
-bullet under a `### Observations` subsection of your own `## Spec Review Response — <TASK-ID>, Round N`
-section (add the section if you have no rebuttal to put in it). With no `plan.md` in this phase, that
-is station (1) of the observation channel (`SKILL.md`): the next SPEC Reviewer reads it with the
-spec, and the approval commit carries it. It never blocks.
+**Record what you noticed.** An observation goes to station (1) of the observation channel
+(`SKILL.md`, *The observation channel*). Add your response section if you have no rebuttal to put
+in it.
 
 **Hold your own calls to the test.** Any gap you close that is a call goes through the
 ask-or-decide test of `review-spec.md` (*Asked or decided*), which defines both and which this file

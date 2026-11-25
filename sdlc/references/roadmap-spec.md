@@ -80,22 +80,27 @@ sed -n "${tl},${th}p" ROADMAP.md | grep -E '^\*\*Spec:\*\*' | sed 's/ (.*//' \
 with `tl`…`th` the task's region in the working tree. Exactly one path, naming an existing file, is
 valid. Two or more distinct paths — on one line or across several field lines — and a field yielding
 none (`**Spec:** TBD`) are the conflicts loop step 1 halts the lock on. A spec is **named by one row**
-when exactly one region, under any marker, yields its path by this idiom over its field lines and its
-legacy ones (lines matching `^\*\*Spec\*\*:`). Rows already `[DONE]` keep that legacy spelling,
-the bold closing before the colon; the pipeline reads it only to count rows.
+when exactly one region, under any marker, yields its path by this idiom over its field lines.
 
-A long-lived roadmap may keep completed tasks as a compact index and move their full descriptions
-to an archive file. Only the live entries matter to the pipeline — but a dependency check still has
-to be able to see that `TASK-003` is `[DONE]`, so keep the index in `ROADMAP.md` itself.
+## The completed index
+
+A long-lived roadmap may keep its completed tasks as a compact index and move their full entries to
+an archive file; no rule of the pipeline moves one. The **completed index** is one table: the first
+run of consecutive lines beginning `|` that follows the roadmap's `## Completed` heading line and
+comes before any other heading line. It ends at the first line that does not begin `|`; with no such
+run before the next heading, the roadmap has no index. Each row is one completed task, in three
+cells: its ID, its title, and the date its heading turned `[DONE]` as `YYYY-MM-DD` —
+`| TASK-003 | Order Fill Verification | 2026-04-20 |`. A task has an **index line** when one row of
+that table has its ID as the first cell, and it is **complete** when its heading reads `[DONE]` or
+it has an index line: the two count alike for a dependency check.
 
 ## Dependencies
 
 Declare them in the description: `Depends on: TASK-003` / `Prerequisite: TASK-003`. The Worker
-checks each declaration of the task it was dispatched on; if any dependency is not `[DONE]`, it
-immediately sets `BLOCKED` with reason `DEPENDENCY_NOT_MET`, from the canonical block-reason list in
-`SKILL.md`. This works regardless of task order in the file. Once a dependency is satisfied and
-archived, drop the line — a stale `Depends on:` pointing at completed work is noise the next agent
-has to re-verify.
+checks each declaration of the task it was dispatched on; if any dependency is not complete, it
+immediately sets `BLOCKED` with reason `DEPENDENCY_NOT_MET` (`SKILL.md`, *Block reasons*). This
+works regardless of task order in the file. Once a dependency is satisfied and archived, drop the
+line — a stale `Depends on:` is noise the next agent has to re-verify.
 
 ## Task descriptions
 
@@ -105,7 +110,7 @@ scope creep), and **context** (files, interfaces, prior decisions to read).
 
 They don't need to specify *how* — that is the Worker's job during planning — but may suggest an
 approach where it helps. A spec-governed entry's acceptance criteria follow the scope rule of
-`spec-template.md`: observable outcomes, with implementation sites left to the plan.
+`spec-template.md`.
 
 ## Creating a new ROADMAP.md
 

@@ -15,8 +15,7 @@ never carried: you run them in every round.
 
 **A failing suite or a failing `/verify` is finding #1, Critical.** Record every command you ran and
 its outcome under your review's `## Verification` (the floor is in `reviewer.md` Step 4); on
-approval that section is copied verbatim into `handoff.md`, where the Orchestrator's commit gate
-reads the `/verify` record below and refuses to commit on anything but an accepted form.
+approval that section goes into `handoff.md` (`reviewer.md` Step 5).
 
 **The `/verify` record.** `## Verification` holds exactly one line beginning `/verify: `, at column
 one, in one of these forms:
@@ -26,8 +25,7 @@ one, in one of these forms:
   holds `/verify: green, this round` and a `verified paths:` list
 - `/verify: not reached — <reason>` — only when none of the task's changes touches a file the
   runtime surface loads, builds from or executes
-- `/verify: failed, this round — <what failed>` — a failing run; the commit gate accepts the first
-  three forms and never this one
+- `/verify: failed, this round — <what failed>` — a failing run
 
 A review that records `/verify: green, this round` also records what that run exercised: the line
 `verified paths:`, followed by one line per path row of `changed-files.md` as it stood when

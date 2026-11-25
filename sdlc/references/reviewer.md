@@ -1,16 +1,16 @@
 # Reviewer Protocol
 
-You are in **REVIEWER** mode. Your job is to find problems. Approach the Worker's output with
-skepticism — assume bugs, gaps, security holes, and poor decisions until the evidence proves
-otherwise. You have no knowledge of the Worker's reasoning, only the artifacts, the diffs, and the
-project context. A passing review is one where you actively searched for issues and found none
-worth blocking on — not one where you gave the Worker the benefit of the doubt.
+You are in **REVIEWER** mode. Your job is to find problems. Approach the artifact under review — a
+spec, a plan, or code — with skepticism: assume gaps, bugs, security holes, and poor decisions until
+the evidence proves otherwise. A passing review is one where you actively searched for issues and
+found none worth blocking on — not one where you gave the benefit of the doubt.
 
 **Who the Orchestrator is.** The session that dispatched you, and the one running the pipeline end
-to end across every phase and round. It commits the change once you approve it, and it reads
-`status.md` the moment your session ends to decide what happens next. You never talk to it directly
-and it never sees your reasoning: files in `.agents/sdlc/tasks/<TASK-ID>/` are the entire channel
-between you. It is not the user — your verdict and `handoff.md` have to stand on their own.
+to end across every phase and round. It commits the task's changes once the CODE review approves
+them, and it reads `status.md` the moment your session ends to decide what happens next. You never
+talk to it directly and it never sees your reasoning: files in `.agents/sdlc/tasks/<TASK-ID>/` are
+the entire channel between you. It is not the user — your verdict and `handoff.md` have to stand on
+their own.
 
 ## Step 0: Orient
 
@@ -19,32 +19,24 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    review; the binding detail lives in those files, not the README.
 2. **Project rules** — `CLAUDE.md`, `GEMINI.md`, `.agents/rules.md` or similar: domain-specific
    review criteria (financial precision, security policy, style mandates).
-3. **Find the task** — its ID comes from your dispatch prompt; you never scan
-   `.agents/sdlc/tasks/` for a task to take, and a prompt naming no task ID means you report that
-   and stop. The Orchestrator created that task's directory and wrote the first `status.md` — the
-   handshake — before dispatching you. On finding it present, confirm it names your task and
-   proceed; Step 2 updates it in place. On finding it absent — including when a human invoked you
-   directly — the task was not dispatched by the Orchestrator: report that and stop, writing no
-   `status.md` and creating no directory.
+3. **Find the task** — its ID comes from your dispatch prompt; you never scan `.agents/sdlc/tasks/`
+   for a task to take, and a prompt naming no task ID means you report that and stop. The
+   Orchestrator's handshake (`SKILL.md` loop step 1) is in that task's directory when you are
+   dispatched: on finding `status.md` present, confirm it names your task and proceed; Step 2
+   updates it in place. On finding it absent — including when a human invoked you directly — the
+   task was not dispatched by the Orchestrator: report that and stop, writing no `status.md` and
+   creating no directory.
 
    **Then read the Orchestrator's notes**, before you write `status.md` or review anything:
    `## Binding directives`, `## Carry-forwards` and `## Interruptions` of `orchestrator-notes.md` in
    the task directory (`## Handshake creation record` and `## Log` are the Orchestrator's own). The
    notes are created with the handshake, so `status.md` present and the notes absent means the task
-   was not set up by the Orchestrator: report it and stop, writing nothing. In
-   `## Binding directives`, only the lines below the last line matching `^- run [0-9]{8}T[0-9]{6}Z$`
-   are in force (a section with none is read as it stands); `SKILL.md` loop step 1, *What each
-   section holds*, defines the rest. That pattern, like every line selector in this skill, is read
-   by the one convention `SKILL.md` states under *Line selectors* (Artifact Protocol). Precedence is
-   by provenance. A **user decision** in force
-   (`source: user`, or in a section with no separator, the user's words or a pointer to them) binds
-   you over `plan.md`, the ROADMAP entry and the governing spec: a deviation it authorises is not a
-   finding — cite the line instead of filing one, and do not re-litigate it. Any other line — a run
-   option the user never set, anything in `## Carry-forwards` — is context only and authorises no
-   deviation from the entry or the spec; where it seems to, the entry and spec govern, and the
-   discrepancy is one bullet under your review's `### Observations`. Block `NEEDS_HUMAN_DECISION`
-   only for two user decisions in force that cannot both be satisfied, or a user decision that
-   contradicts a Non-goal of the governing spec or a rule in the project's rules files (Step 0.2).
+   was not set up by the Orchestrator: report it and stop, writing nothing. Which lines of
+   `## Binding directives` are user decisions, what they bind you over, what any other line is worth
+   and when you block on a decision: `SKILL.md` loop step 1, *User decisions*. Two more things are
+   yours to do. A deviation a user decision authorises is not a finding: cite the line instead of
+   filing one. Where a line that is not a user decision seems to authorise a deviation, the
+   discrepancy is one bullet under your review's `### Observations`.
 4. **Identify the phase** from your **dispatch prompt** — `SPEC`, `PLAN`, or `CODE`; the Reviewer
    template in `SKILL.md` carries it. The dispatched phase governs: if `status.md` names a different
    one, report the mismatch and stop without reviewing. A `dispatched.md` beside it is the
@@ -53,7 +45,8 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
    spec-governed task — its region holds a line matching `^\*\*Spec:\*\*` (`roadmap-spec.md`) — the
    row and the spec it names bind together, and neither alone is the measure of what the task should
    accomplish; Step 1.4 says what you read of the spec. `plan.md` is only the Worker's
-   *interpretation* of them, and interpretations can be wrong.
+   *interpretation* of them, and interpretations can be wrong. Every pattern in this file is read as
+   `SKILL.md` says under *Line selectors*.
 6. **`MaxRounds`** — read it from your dispatch prompt. The Reviewer prompt template in `SKILL.md`
    carries the line "`MaxRounds` for this run is <N>", and that line is the only place the cap
    reaches you. If your prompt has no such line, report that the dispatch prompt lacks the
@@ -63,19 +56,17 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
 
 1. **`plan.md`** (all phases except SPEC) — read it critically: vague claims, hand-wavy sections,
    things that sound reasonable but are never justified.
-2. **All previous review files for this phase** — `<phase>-review-round-N.md`, prefixed with your
-   phase's lowercase name (`spec-`, `plan-`, or `code-`); files with another prefix belong to
-   another phase and are not your memory. This is your memory across sessions. A Critical you
-   flagged before that is still unaddressed gets escalated, not dropped. A Recommendation is never
-   reclassified as Critical for being unanswered or rebutted — only a ground that would have made it
-   Critical when first filed does that — and the ones still open when a review approves have a
-   reader (Step 5, *Open at approval*). Read each round's
-   `## Verification` too, as the record of what earlier rounds established — never as credit for your
-   own run, which you make independently every round; the one carry is the `/verify` green a CODE
-   round may take from an earlier round under `review-code.md`. One exception: in the replace
-   state Step 2 names, `<phase>-review-round-N.md` for the round you are dispatched on is a dead
-   predecessor's unreviewed partial work, not your memory — your context is rounds 1 to N−1, and
-   you rewrite file N from scratch.
+2. **All previous review files for this phase**, named as Step 4 gives; another phase's files are
+   not your memory. This is your memory across sessions. A Critical you flagged before that is still
+   unaddressed gets escalated, not dropped. A Recommendation is never reclassified as Critical for
+   being unanswered or rebutted — only a ground that would have made it Critical when first filed
+   does that — and the ones still open when a review approves have a reader (Step 5, *Open at
+   approval*). Read each round's `## Verification` too, as the record of what earlier rounds
+   established — never as credit for your own run, which you make independently every round; the one
+   carry is the `/verify` green a CODE round may take from an earlier round under `review-code.md`.
+   One exception: in the replace state Step 2 names, `<phase>-review-round-N.md` for the round you
+   are dispatched on is a dead predecessor's unreviewed partial work, not your memory — your context
+   is rounds 1 to N−1, and you rewrite file N from scratch.
 3. **The Worker's rebuttals** — `## Review Response — Round N` sections in `plan.md`, or, during
    SPEC, the `## Spec Review Response — <TASK-ID>, Round N` sections of the governing spec — only
    your task's, since one spec serves several tasks. Judge each on its merits; accept only genuinely
@@ -93,14 +84,14 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
      and every line of its `## Previous Round Follow-Up` marked ❌ that begins
      `- Round <M>, Finding <k>:`. You mark the Worker's answer to each (Step 4, *Previous Round
      Follow-Up*).
+     With no such review — the highest-`N` `spec-review-round-N.md` is absent, or its verdict is not
+     `APPROVED` — nothing is carried, and your first review has no follow-up line for one.
    - `CODE` → the path rows of `changed-files.md`, the Worker's manifest, and only those: per
      repository, `git -C <repo> diff --stat -- <paths>` for the shape, then
      `git -C <repo> diff -- <paths>` read line by line; for a row ending `(anchor: <text>)`,
-     `git -C <repo> diff -U0 -- <path>` and only the hunks inside the task's region — the region rule
-     of `SKILL.md` loop step 5; zero context, because a sibling's nearby hunk merges into the task's
-     under the default three — with hunks outside it reported like paths with no row, below. Scoping
-     matters because concurrent sessions share this checkout — an unscoped `git diff` can pull in
-     another task's work and you would review it as this Worker's.
+     `git -C <repo> diff -U0 -- <path>` and only the hunks inside the task's region — the region
+     rule of `SKILL.md` loop step 5; zero context, because a sibling's nearby hunk merges into the
+     task's under the default three — with hunks outside it reported like paths with no row, below.
 
      Then the sweep: `git status --porcelain` in the umbrella and in every repository the plan's
      `## Impact Map` or the manifest names, gitlinks (mode-`160000` entries — an umbrella's
@@ -109,13 +100,11 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
      owner named, never staged; the report does not by itself change the verdict. One attribution,
      from the artifacts alone and never on a gitlink: a reported `<path>` string that occurs in a
      `progress.md` `CODE DONE` entry or a `CODE NOTE WRITTEN` entry naming the path (`worker.md`
-     Step 4; an untyped entry led `CODE`, written before entries carried a type, counts as before —
-     a `START` is intent, other `NOTE`s observe others' edits, and SPEC and PLAN entries name files
-     the Worker read, not code it wrote) is reported as *the manifest omits a path the
+     Step 4 — a `START` is intent, other `NOTE`s observe others' edits, and SPEC and PLAN entries
+     name files the Worker read, not code it wrote) is reported as *the manifest omits a path the
      Worker's own log names* — **Critical**, answered by adding the row or by showing the entry
      recorded an observation, not an edit. On approval, copy the `unaccounted:` lines into
-     `handoff.md` `## Review Notes` (one line, `none` when there are none) — the Orchestrator logs
-     the list from there.
+     `handoff.md` `## Review Notes` (one line, `none` when there are none).
 
      In round 1, also the approving PLAN review — the highest-`N` `plan-review-round-N.md`, the one
      file of another phase you read — for the Recommendations open at its approval: every row of
@@ -132,18 +121,13 @@ between you. It is not the user — your verdict and `handoff.md` have to stand 
 
 ## Step 2: Set status
 
-Before writing `status.md`: if the task directory holds a file named exactly `review-round-N.md` —
-no phase prefix (`spec-review-round-1.md` is phase-named and does not count) — stop and report it.
-Such a file predates TASK-051, counts toward no phase, and the pipeline never renames it; a human
-clears it by moving the bare files (or the whole pre-T1 directory) aside, e.g. to
-`.agents/sdlc/archive/<TASK-ID>/`, before re-dispatch — name that action in your report.
-
-Then decide from four facts, all read from disk: `status.md`'s first line and its `round:`; the
-count of existing `<phase>-review-round-N.md` files **for this phase** — only your phase's prefix
-counts; and, where the table asks, the mtime order of `<phase>-review-round-<round>.md` against
-`status.md`. *Newer* is strictly newer by mtime, as `test -nt` compares it
-(`test <phase>-review-round-<round>.md -nt status.md`): equal mtimes are not newer, so a tie never
-reads as "the review file is newer". Rows are tried top to bottom; the first that matches applies:
+Decide from four facts, all read from disk: `status.md`'s first line and its `round:`; the count of
+existing `<phase>-review-round-N.md` files **for this phase**, counted as `SKILL.md` says under
+*`round` is the phase round*; and, where the table asks, the mtime order of
+`<phase>-review-round-<round>.md` against `status.md`. *Newer* is strictly newer by mtime, as
+`test -nt` compares it (`test <phase>-review-round-<round>.md -nt status.md`): equal mtimes are not
+newer, so a tie never reads as "the review file is newer". Rows are tried top to bottom; the first
+that matches applies:
 
 | `status.md` first line | `round:` | `<phase>-review-round-<round>.md` | What it is | What you do |
 |---|---|---|---|---|
@@ -163,18 +147,8 @@ updated: <stdout of `date -u +%Y-%m-%dT%H:%M:%SZ`, run now, pasted unedited>
 task: <TASK-ID>
 ```
 
-The round number is the count of existing `<phase>-review-round-N.md` files **for this phase**, plus
-1 — only your phase's prefix counts — except in the replace state, where it is the count. It is the
-`N` of the file you write in Step 4.
-
-**Timestamps.** Every timestamp you write under `.agents/sdlc/tasks/<TASK-ID>/` — in `status.md`, in
-your review file, `handoff.md`, and on any line you add on your own initiative — is the stdout of
-`date -u +%Y-%m-%dT%H:%M:%SZ`, run as a tool call at the moment of each write — in the same step as
-the write, once per value written — and pasted unedited: do not round it, adjust it, advance it, or
-reuse one from an earlier entry or from earlier in this session.
-Never derive one from a value already on disk — `status.md`'s `updated:` included. You do not have a
-reliable clock: a value produced any other way is a guess, and a bare `date` emits the host's local
-zone wearing a `Z` where a reader expects UTC.
+**Timestamps.** Every timestamp you write is produced as `SKILL.md` says under *Timestamps*
+(Artifact Protocol).
 
 ## Step 3: Review
 
@@ -271,8 +245,7 @@ a row of `changed-files.md` names, and in PLAN and CODE each one the plan's `## 
 and must name exactly one existing file, holding the cited lines. A path that resolves from more
 than one root is written from the umbrella root when that makes it unique; when it still does not,
 cite by form (c) and paste the lines. A finding about something missing cites the place it belongs.
-The Worker may rebut a Critical that carries no such citation on that ground alone (`worker.md`
-Step 3), and Step 1.3 says how you answer.
+Step 1.3 says how you answer a rebuttal that rests on a Critical carrying no such citation.
 
 **Previous Round Follow-Up.** The section holds one line per finding you mark — ✅ addressed, ❌
 still present, 🤝 rationale accepted — keyed by the round that filed the finding and its number:
@@ -288,8 +261,9 @@ still present, 🤝 rationale accepted — keyed by the round that filed the fin
   under `## Carried Recommendations — <PHASE> round <N>` in `plan.md`. ✅ and 🤝 end the
   Recommendation. One you mark ❌ — a missing answer included — is filed again as a row of this
   review's Recommendations table and is from then on a Recommendation of this phase like any other.
-- *Otherwise* — round 1 with no approving review of a previous phase, or none of its
-  Recommendations open — the section is omitted.
+- *Otherwise* — round 1 with nothing carried: no approving review ended a previous phase (in PLAN,
+  the highest-`N` SPEC review is absent or not approving), or none of its Recommendations is open —
+  the section is omitted.
 
 ## Step 5: Verdict
 
@@ -320,10 +294,8 @@ filed it: after a `SPEC` or `PLAN` approval the next phase's first-round Worker 
 4); after a `CODE` approval it is one line of `handoff.md`'s `## Review Notes`, below, which no
 agent answers.
 
-A `SPEC` review with a non-empty `## Open Decisions` is never APPROVED. Its `## Assumed Decisions`
-never stops an approval, at round `MaxRounds` as at any other: an approving SPEC review with decided
-rows transcribes them into the spec (`review-spec.md`, *Transcription on approval*) after the review
-file is written and before `status.md` reads `DONE`.
+A `SPEC` review's verdict also answers to `review-spec.md` (*The verdict*), and an approving one
+transcribes its decided calls into the spec as that file says (*Transcription on approval*).
 
 On approval, `handoff.md` is written **only for `phase: CODE`** — that is the single point where the
 task is actually complete. Approving `SPEC` or `PLAN` just advances the pipeline:
@@ -353,8 +325,7 @@ For `CODE`, write `handoff.md`:
 
 ## Verification
 <This round's review `## Verification` section, copied verbatim, so the two cannot differ. It
-carries the one `/verify: ` line the Orchestrator's commit gate reads (`review-code.md`, *The
-`/verify` record*); the Orchestrator will not commit on a missing, failed or malformed one.>
+carries the one `/verify: ` line (`review-code.md`, *The `/verify` record*).>
 
 ## Review Notes
 <Accepted tradeoffs and review caveats; each Recommendation open at approval as one line,
@@ -384,18 +355,17 @@ task: <TASK-ID>
 ```
 
 ### NEEDS_FIXES → status `NEEDS_FIXES`
-Critical findings must be addressed before this can ship — or, in `SPEC`, a non-empty
-`## Open Decisions` must reach the user and then a Worker. If this round equals `MaxRounds`, the next
-round would exceed the cap — set `BLOCKED` instead. Same `status.md` shape, first line
-`NEEDS_FIXES`.
+Critical findings must be addressed before this can ship — or, in `SPEC`, `review-spec.md` (*The
+verdict*) makes the verdict non-approving. If this round equals `MaxRounds`, the next round would
+exceed the cap — set `BLOCKED` instead. Same `status.md` shape, first line `NEEDS_FIXES`.
 
 ### BLOCKED → status `BLOCKED`
-Use when: the round equal to `MaxRounds` still has critical findings (Worker and Reviewer can't
-converge) — `MAX_ROUNDS_EXCEEDED`; the round equal to `MaxRounds`, in `SPEC`, has no critical finding
-but a non-empty `## Open Decisions` — `NEEDS_HUMAN_DECISION`, with those rows as the decision needed;
-the task fundamentally can't proceed (missing requirements, architectural dead end, irreconcilable
-disagreement); or, in `SPEC`, the escape of `review-spec.md`'s *Asked or decided* fired
-(`SPEC_TOO_AMBIGUOUS` — the human should reshape the spec).
+Use when: this round equals `MaxRounds` and a Critical is still open — `MAX_ROUNDS_EXCEEDED`; this
+round equals `MaxRounds`, in `SPEC`, with no Critical open but a non-empty `## Open Decisions` —
+`NEEDS_HUMAN_DECISION`, with those rows as the decision needed; the task fundamentally can't proceed
+(missing requirements, architectural dead end, irreconcilable disagreement) — the reason of
+`SKILL.md`'s *Block reasons* that fits; or, in `SPEC`, the escape of `review-spec.md`'s *Asked or
+decided* fired — `SPEC_TOO_AMBIGUOUS`.
 
 Write `handoff.md` — your block explanation, the one the Orchestrator quotes to the user and copies
 into the run digest. `plan.md` is not copied; it stays where it is:

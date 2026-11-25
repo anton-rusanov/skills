@@ -4,28 +4,6 @@ Read only the files you need to understand the problem — be surgical. Start fr
 pointers you recorded in Step 1 and follow type/interface references from there. Do not read the
 whole codebase.
 
-## When the approach isn't obvious, fan out before committing to one
-
-Most roadmap tasks extend an existing pattern and have one clearly-correct approach — for those,
-skip straight to **Plan dimensions** below. Fan out only when the task genuinely admits multiple
-viable architectures with real tradeoffs (a new abstraction, a cross-cutting change, or more than
-one existing pattern it could reasonably follow). If you can't articulate a second defensible
-approach in one sentence, there's no fork — don't manufacture one.
-
-When it does fork, spawn three `Plan`-type agents in parallel (one message, three `Agent` calls),
-each given the same task context but a different mandate:
-
-- **Minimal changes** — smallest diff, maximum reuse of what's already there.
-- **Clean architecture** — optimizes for maintainability and clear boundaries, even if it touches
-  more files.
-- **Pragmatic balance** — the middle path: reasonable boundaries without excessive refactoring.
-
-Each returns its own design sketch and tradeoffs. Compare them against this task's actual
-constraints (not in the abstract), pick the one that fits best — or a hybrid that grafts a specific
-idea from a runner-up onto the winner — and say why. This comparison becomes the `Approach`
-section's "Alternatives you considered" below; the Reviewer should be able to see you considered
-real alternatives, not just the one you happened to think of first.
-
 ## Recommendations the SPEC review left open
 
 On a spec-governed task, before you write the plan in round 1, read the approving SPEC review — the
@@ -37,7 +15,8 @@ is marked ❌ and begins `- Round <M>, Finding <k>:` (round `<M>`, number `<k>`)
 `SPEC round <M> #<k>`, fixed or rebutted. A SPEC Recommendation is decided in the plan or rebutted
 there, never by a spec edit. The PLAN Reviewer marks each answer in its first round
 (`reviewer.md` Step 4). With nothing open, or on a task no spec governs, the plan has no such
-section.
+section. Nothing is carried, either, when the highest-`N` `spec-review-round-N.md` is absent or its
+verdict is not `APPROVED`: the plan then has no such section.
 
 ## Plan dimensions
 
@@ -125,14 +104,10 @@ cannot answer one, the plan is not ready.
 | .agents/skills | sdlc/SKILL.md         | MODIFY      | None         | None             |
 
 The Impact Map is this task's **declared scope** — the completeness checklist, frozen at PLAN
-approval: the CODE Worker never edits it, and by CODE approval every row's `<repo>:<path>` must have
-either a path row or a `not delivered:` row in `changed-files.md`, the manifest the Worker writes at
-`worker.md` Step 5. The manifest, not the map, is the review scope and the staging list; the map is
-what the CODE Reviewer holds the manifest against, and a row with neither kind of manifest row is a
-Critical finding. The CODE Worker's pre-flight still takes its repositories from the map. `Repo` is a
-repository identifier — its path from the umbrella root, `.` for the umbrella itself, usable verbatim
-as `git -C <repo>` — and `Target File` is relative to that repository. A submodule appears only as
-rows under its own identifier; a gitlink (the umbrella's mode-`160000` entry for it) is never a row.
+approval: the CODE Worker never edits it. What the CODE Worker owes each row at handoff is in
+`worker-code.md` (*Gate before handoff*); what the CODE Reviewer makes of a row left without it, in
+`review-code.md` (*What's missing*). `Repo` and `Target File` are the manifest's `<repo>` and
+`<path>` (`worker.md` Step 5).
 
 ## Test Plan
 <For each acceptance criterion: what test covers it>
@@ -145,16 +120,13 @@ rows under its own identifier; a gitlink (the umbrella's mode-`160000` entry for
 
 ## Observations for Future Tasks
 <One bullet per thing you noticed outside this task's scope and may not act on — an adjacent defect,
-a smell, a stale doc — or `none`. This is station (1) of the observation channel (`SKILL.md`): the
-Reviewer carries these bullets verbatim into `handoff.md`, and the Orchestrator into the run digest
-the user reads. CODE-phase observations are added here too. An observation never blocks; a question
-you cannot proceed without is a block, not an observation (`worker.md`, Who the Orchestrator is).>
+a smell, a stale doc — or `none`: station (1) of the observation channel (`SKILL.md`). CODE-phase
+observations are added here too.>
 ```
 
-A Reviewer who never saw your reasoning must be able to judge whether the approach is sound from
-this alone. Plans for typical tasks run about **150–300 lines** (the median core plan in this
-skill's corpus is about 237). The range describes typical complexity and is not a review criterion:
-a Reviewer never raises a finding on a plan's length.
+The plan alone must let a Reviewer judge whether the approach is sound. Plans for typical tasks run
+about **150–300 lines**. The range describes typical complexity and is not a review criterion: a
+Reviewer never raises a finding on a plan's length.
 
 ## Addressing PLAN-phase review findings
 

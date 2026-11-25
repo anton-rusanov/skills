@@ -42,8 +42,10 @@ step — if something breaks you changed behavior, not structure.
 **E — Confirm everything passes, then verify end-to-end.** Run every test suite the change can
 affect, not just the changed module's unit tests — a change in one module breaks another module's
 integration or e2e suite (`./gradlew test`, `npm test`, … per affected module). Then run `/verify`
-to exercise the change through its real runtime surface. Zero failures is the requirement; one
-failure anywhere is a blocker.
+to exercise the change through its real runtime surface — or, under the one condition
+`review-code.md` gives for its not-reached form (*The `/verify` record*) and no other, write one
+`progress.md` entry, `CODE DONE /verify not reached: <the reason>`. Zero failures is the
+requirement; one failure anywhere is a blocker.
 
 ## Scope discipline
 
@@ -57,9 +59,8 @@ If it traces to none of these, don't write it. This is not mechanical rule-follo
 not introducing unreviewed change. Source 4 is the one carve-out: keeping docs honest is in-scope
 work, bounded to the parts your change actually affects.
 
-Noticed a bug or a smell in code the task didn't authorize you to touch? **Do not fix it.** Note it
-as one bullet in `plan.md` under `## Observations for Future Tasks` — station (1) of the observation
-channel (`SKILL.md`), which carries it to the user through `handoff.md` and the run digest.
+Noticed a bug or a smell in code the task didn't authorize you to touch? **Do not fix it.** It is an
+observation, for station (1) of the observation channel (`SKILL.md`, *The observation channel*).
 
 ## Code quality bar
 
@@ -87,10 +88,9 @@ If the change altered structure, logic, an API contract, configuration, or docum
 update the docs **in the same diff** — they go through review with the code. You are the right
 agent for it: you have the whole change in context, and nothing downstream does.
 
-- Every doc row of the Impact Map ends with a path row or a not-delivered row in `changed-files.md`.
-  `README.md` is a hub linking deeper docs — edit the file that owns the topic (configuration
-  reference for a new env var, architecture for a structural change, conventions for a new
-  pattern), and the README itself only if its summary changed.
+- `README.md` is a hub linking deeper docs — edit the file that owns the topic (configuration
+  reference for a new env var, architecture for a structural change, conventions for a new pattern),
+  and the README itself only if its summary changed.
 - For consequential decisions only, add a brief rationale linking the governing spec (e.g.
   `[rationale](spec/spec-20260525-xyz.md)`) so it can be revisited later. Don't annotate routine
   changes.
@@ -109,25 +109,23 @@ tradeoff you accept. Not acceptable: "I disagree" (no reasoning); "we can addres
 correctness or security, later means broken code ships); "it's out of scope" (if it's in code you
 touched, you own it); "it works" (working is not the standard).
 
-**These cannot be rebutted — fix them** (when the finding carries a citation; a Critical whose
-Location carries none is answered as `worker.md` Step 3 says, and may be rebutted on that ground
-alone): correctness failures (logic errors, unhandled error paths,
-wrong edge-case behavior); security vulnerabilities (injection, auth bypass, credential exposure —
-"unlikely to be exploited" is not a defense); test-suite failures; violations of hard project rules
-(monetary precision, layering invariants). Recommendation-level findings (style, naming,
-readability) can be rebutted if a senior engineer on this project would read your rationale and
-agree.
+**These cannot be rebutted — fix them** (a Critical that carries no citation aside: `worker.md` Step
+3): correctness failures (logic errors, unhandled error paths, wrong edge-case behavior); security
+vulnerabilities (injection, auth bypass, credential exposure — "unlikely to be exploited" is not a
+defense); test-suite failures; violations of hard project rules (monetary precision, layering
+invariants). Recommendation-level findings (style, naming, readability) can be rebutted if a senior
+engineer on this project would read your rationale and agree.
 
 ## Gate before handoff
 
-- [ ] All tests pass for **every** affected module — zero failures — and `/verify` is green.
+- [ ] All tests pass for **every** affected module — zero failures — and `/verify` is green, or
+      recorded as not reached under step E's condition.
 - [ ] No lint errors or warnings.
 - [ ] Changes are visible in `git diff` (do NOT `git add` or `git commit`).
 - [ ] `plan.md` reflects what was actually implemented (update it if the plan drifted) — the Impact
-      Map excepted: it is frozen at PLAN approval, and a non-delivery is a not-delivered row in
-      `changed-files.md`.
-- [ ] Every doc row of the Impact Map has a path row or a not-delivered row in `changed-files.md`;
-      the omission's reason is that row's note.
+      Map excepted (`worker-plan.md`): a non-delivery is a not-delivered row in `changed-files.md`.
+- [ ] Every row of the Impact Map, doc rows included, has a path row or a not-delivered row in
+      `changed-files.md`; the omission's reason is that row's note.
 - [ ] Every finding from every review round is fixed or rebutted in `plan.md`.
 - [ ] Every acceptance criterion is demonstrably implemented — trace each one to the code.
 - [ ] Every error path has explicit handling; no unprotected races in async/concurrent code.
